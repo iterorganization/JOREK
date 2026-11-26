@@ -75,9 +75,8 @@ namelist /in1/  tstep, nstep, tstep_n, nstep_n,                     &
                 freeboundary_equil, freeboundary,  freeb_change_indices, &
                 resistive_wall,                                     &
                 wall_resistivity, wall_resistivity_fact,            &
-                bc_natural_open,                                    &
-                vpar_sbc_enable, vpar_sbc_alpha0, vpar_sbc_T_floor, &
-                particle_flux_sbc_enable, heat_flux_sbc_enable,     &
+                bc_natural_open, bcs, min_sheath_angle,             &
+                vpar_smoothing, vpar_smoothing_coef,                &
                 use_mumps_eq, use_pastix_eq, use_strumpack_eq,      &
                 use_mumps_prj, use_pastix_prj, use_strumpack_prj,   &
                 use_mumps, mumps_ordering,                          &
@@ -150,7 +149,12 @@ if (my_id .eq. 0) then
   
   ! Set false because temperature profiles are not valid in stellarator models
   write_ps = .false.
-  
+
+  ! Smooth the Mach-1 sign flip of v_par by default: on stellarator walls b.n changes sign along long lines,
+  ! and a step Fourier-decomposed in phi rings. coef(1) = b.n/|B| at the transition = sin(5 deg); coef(2:3) unused in 183.
+  vpar_smoothing      = .true.
+  vpar_smoothing_coef = (/ sin(5.d0*PI/180.d0), 0.d0, 0.d0 /)
+
   ! --- Read input parameters from namelist.
   if (trim(filename) .ne. "__NO_FILENAME__" ) then
      open(42, file=filename, status='old', action='read', iostat=ierr)

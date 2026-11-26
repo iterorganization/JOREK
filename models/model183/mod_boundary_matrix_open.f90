@@ -65,6 +65,7 @@ real*8 :: bdotn_nodal1, bdotn_nodal2, Bmag_nodal1, Bmag_nodal2
 
 ! Particle flux SBC variables
 real*8  :: rhs_ij_5, cs_local, rho_local, abs_ndotB, s_min
+logical :: sbc_rho, sbc_T   ! natural (sheath) rho / T flux on this boundary element, from bcs() as in model 600
 
 type(type_node) :: nodes2(2), tmp_node
 
@@ -73,6 +74,10 @@ theta = time_evol_theta
 ! change zeta for variable dt
 zeta  = time_evol_zeta * 2.0d0 * tstep / (tstep + tstep_prev)
 Zbig = 1.d12
+
+! --- Sheath particle/heat flux if either node's boundary type has a natural BC (model-600 rule: whole element)
+sbc_rho = bcs(nodes(1)%boundary)%natural%rho .or. bcs(nodes(2)%boundary)%natural%rho
+sbc_T   = bcs(nodes(1)%boundary)%natural%T   .or. bcs(nodes(2)%boundary)%natural%T
 
 !--------------------- reorder the nodes to have the same direction as full element (maybe not necesary)
 if ((vertex(1) .eq. 3) .and. (vertex(2) .eq. 4)) then
@@ -331,7 +336,7 @@ do ms=1,n_gauss
     div_Bv2_pgrad_Psi0 = Bv2*Lap_Psi0 + dot_product(grad_Bv2,grad_Psi0) - Bv_parderiv_Bv_parderiv_Psi0
     
     ! Particle flux SBC: pre-compute values that depend only on (mp,ms) Gauss point
-    if (particle_flux_sbc_enable .or. heat_flux_sbc_enable) then
+    if (sbc_rho .or. sbc_T) then
       rho_local = corr_neg_dens(rho0_interp(mp,ms))
       T_local = corr_neg_temp(T0_interp(mp,ms))
       cs_local = sqrt(GAMMA * T_local)
@@ -364,14 +369,14 @@ do ms=1,n_gauss
           ! NOT here in element matrix to avoid double-application
           
           ! Particle flux SBC: weak form RHS for density equation
-          ! Formula: rhs = - v * rho * cs * |ndotB| * BigR * dl * tstep * strength
+          ! Formula: rhs = - v * rho * cs * |ndotB| * BigR * dl * tstep
           ! This adds outward particle flux proportional to incidence angle
-          
-          if (particle_flux_sbc_enable) then
-            ! RHS index for var_rho (=5, so offset is 4*n_tor_local)
+
+          if (sbc_rho) then
+            ! RHS row of var_rho (single-temperature only: construct_matrix stops for SBC + with_TiTe)
             ! NOTE: particle flux SBC is a pure loss term. Without a replenishment source
             ! (e.g. artificial particle source), rho drains monotonically, and may cause numerical instability over long times.
-            ij5 = index_ij + 4*n_tor_local
+            ij5 = index_ij + (var_rho-1)*n_tor_local
             
             ! Negative sign: outward flux reduces density
             rhs_ij_5 = - v * rho_local * cs_local * abs_ndotB * BigR * dl * tstep
@@ -380,14 +385,14 @@ do ms=1,n_gauss
           endif
           
           ! Heat flux SBC: weak form RHS for temperature equation
-          ! Formula: rhs = - v * (gamma_sheath - 1) * rho * T * cs * |ndotB| * BigR * dl * tstep * strength
+          ! Formula: rhs = - v * (gamma_sheath - 1) * rho * T * cs * |ndotB| * BigR * dl * tstep
           ! This adds outward heat flux proportional to incidence angle
           ! gamma_sheath uses JOREK definition (default 4.5 for single-fluid)
-          
-          if (heat_flux_sbc_enable) then
-            ! RHS index for var_T (=6, so offset is 5*n_tor_local)
+
+          if (sbc_T) then
+            ! RHS row of var_T
             ! NOTE: heat flux SBC is a pure loss term (same caveat as particle flux above).
-            ij6 = index_ij + 5*n_tor_local
+            ij6 = index_ij + (var_T-1)*n_tor_local
             
             ! Negative sign: outward heat flux reduces temperature
             rhs_ij_6 = - v * (gamma_sheath - 1.d0) * rho_local * T_local * cs_local * abs_ndotB &
@@ -458,10 +463,10 @@ do ms=1,n_gauss
                 
                 ! Particle flux SBC: LHS term (linearization w.r.t. rho)
                 ! This is the d(flux)/d(rho) contribution needed for implicit scheme
-                ! Formula: amat_55 = + v * rho_trial * cs * |ndotB| * BigR * dl * theta * tstep * strength
+                ! Formula: amat_55 = + v * rho_trial * cs * |ndotB| * BigR * dl * theta * tstep
                 ! The + sign makes the matrix entry positive, which drives rho DOWN when coupled with RHS
-                if (particle_flux_sbc_enable) then
-                  kl5 = index_kl + 4*n_tor_local
+                if (sbc_rho) then
+                  kl5 = index_kl + (var_rho-1)*n_tor_local
                   ! Psi is the trial function for the unknown (density increment)
                   amat_55 = v * Psi * cs_local * abs_ndotB * BigR * dl * theta * tstep
                   ELM(ij5,kl5) = ELM(ij5,kl5) + amat_55 * wgauss(ms)
@@ -469,10 +474,10 @@ do ms=1,n_gauss
                 
                 ! Heat flux SBC: LHS term (linearization w.r.t. T)
                 ! This is the d(heat_flux)/d(T) contribution for implicit scheme
-                ! Formula: amat_66 = + v * (gamma_sheath-1) * rho * T_trial * cs * |ndotB| * BigR * dl * theta * tstep * strength
+                ! Formula: amat_66 = + v * (gamma_sheath-1) * rho * T_trial * cs * |ndotB| * BigR * dl * theta * tstep
                 ! The + sign makes the matrix entry positive, which drives T DOWN when coupled with RHS
-                if (heat_flux_sbc_enable) then
-                  kl6 = index_kl + 5*n_tor_local
+                if (sbc_T) then
+                  kl6 = index_kl + (var_T-1)*n_tor_local
                   ! Psi is the trial function for the unknown (temperature increment)
                   amat_66 = v * (gamma_sheath - 1.d0) * rho_local * Psi * cs_local * abs_ndotB &
                             * BigR * dl * theta * tstep

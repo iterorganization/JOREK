@@ -17,10 +17,11 @@
  time_evol_scheme = "implicit Euler"
  fix_axis_nodes = .t.
  bc_natural_open = .t.
- vpar_sbc_strength    = 10.0d0
- vpar_sbc_alpha0      = 5.d0
- vpar_sbc_smooth_sign = .t.
- sbc_use_local_T      = .true.   ! or .false. in the sibling test case
+ bcs(2)%mach1    = .t.             ! v_par = c_s(T) f(b.n)/|B| on the stellarator wall (type 2)
+ bcs(2)%dirichlet%T = .f.          ! wall T evolves under the sheath heat flux, exercising the v_par(T) coupling
+ bcs(2)%natural%T   = .t.
+ T_min           = 1.d-4           ! c_s floor
+ ! vpar_smoothing = .t., vpar_smoothing_coef(1) = sin(5 deg): model-183 defaults
 
  eta_T_dependent = .f.
  visco_T_dependent = .f.
