@@ -15,7 +15,7 @@ use nodes_elements
 use mod_chi
 use mod_boundary_ndotB, only: accumulate_ndotB_at_node_plane
 use mod_interp, only: interp_gvec, interp_RZP
-use mod_model_settings, only: var_Psi, var_zj, var_rho, var_T
+use mod_model_settings, only: var_Psi, var_zj, var_rho, var_T, with_vpar
 use corr_neg, only: corr_neg_temp, corr_neg_dens
 implicit none
 
@@ -64,7 +64,7 @@ real*8, dimension(n_plane) :: Bmag_num1, Bmag_num2
 real*8 :: bdotn_nodal1, bdotn_nodal2, Bmag_nodal1, Bmag_nodal2
 
 ! Particle flux SBC variables
-real*8  :: rhs_ij_5, cs_local, rho_local, abs_ndotB, s_min
+real*8  :: rhs_ij_5, cs_local, rho_local, abs_ndotB, g_rho, s_min, a_bohm
 logical :: sbc_rho, sbc_T   ! natural (sheath) rho / T flux on this boundary element, from bcs() as in model 600
 
 type(type_node) :: nodes2(2), tmp_node
@@ -74,6 +74,14 @@ theta = time_evol_theta
 ! change zeta for variable dt
 zeta  = time_evol_zeta * 2.0d0 * tstep / (tstep + tstep_prev)
 Zbig = 1.d12
+
+! --- Weight of the Bohm particle flux rho*c_s*|b.n| in the density row.
+! The density equation is in strong form: with v_par solved and Mach 1 imposed, the volume term already removes
+! rho*c_s*|b.n| through the wall, so the Bohm term would be double counted. Then only the minimum flux
+! rho*c_s*sin(min_sheath_angle) is added (cf. c_angle term in model 600) and the fraction density_reflection of the
+! convective outflow is returned (c_s used for v_par*|B|). Without solved v_par the Bohm term is the only parallel loss.
+a_bohm = 1.d0 - density_reflection
+if (with_vpar .and. (bcs(nodes(1)%boundary)%mach1 .or. bcs(nodes(2)%boundary)%mach1)) a_bohm = - density_reflection
 
 ! --- Sheath particle/heat flux if either node's boundary type has a natural BC (model-600 rule: whole element)
 sbc_rho = bcs(nodes(1)%boundary)%natural%rho .or. bcs(nodes(2)%boundary)%natural%rho
@@ -341,13 +349,14 @@ do ms=1,n_gauss
       T_local = corr_neg_temp(T0_interp(mp,ms))
       cs_local = sqrt(GAMMA * T_local)
       s_min     = sin(min_sheath_angle*PI/180.d0)
-      abs_ndotB = abs(bdotn_normalized) &
-                * 0.5d0*(1.d0 + tanh((abs(bdotn_normalized) - s_min)/(0.1d0*s_min)))   ! |b.n|, zero below min_sheath_angle (EMC3-like), smoot
+      abs_ndotB = abs(bdotn_normalized) + s_min                   ! heat flux: |b.n| plus minimum-angle floor
+      g_rho     = a_bohm*abs(bdotn_normalized) + s_min            ! particle flux: wall factor, see a_bohm
     else
       rho_local = 0.d0
       T_local = 0.d0
       cs_local = 0.d0
       abs_ndotB = 0.d0
+      g_rho = 0.d0
     endif
     
     do i=1,2
@@ -369,8 +378,7 @@ do ms=1,n_gauss
           ! NOT here in element matrix to avoid double-application
           
           ! Particle flux SBC: weak form RHS for density equation
-          ! Formula: rhs = - v * rho * cs * |ndotB| * BigR * dl * tstep
-          ! This adds outward particle flux proportional to incidence angle
+          ! Formula: rhs = - v * rho * cs * g_rho * BigR * dl * tstep, g_rho = a_bohm*|b.n| + sin(min_sheath_angle)
 
           if (sbc_rho) then
             ! RHS row of var_rho (single-temperature only: construct_matrix stops for SBC + with_TiTe)
@@ -379,14 +387,13 @@ do ms=1,n_gauss
             ij5 = index_ij + (var_rho-1)*n_tor_local
             
             ! Negative sign: outward flux reduces density
-            rhs_ij_5 = - v * rho_local * cs_local * abs_ndotB * BigR * dl * tstep
-            
+            rhs_ij_5 = - v * rho_local * cs_local * g_rho * BigR * dl * tstep
+
             RHS(ij5) = RHS(ij5) + rhs_ij_5 * wgauss(ms)
           endif
           
           ! Heat flux SBC: weak form RHS for temperature equation
-          ! Formula: rhs = - v * (gamma_sheath - 1) * rho * T * cs * |ndotB| * BigR * dl * tstep
-          ! This adds outward heat flux proportional to incidence angle
+          ! Formula: rhs = - v * (gamma_sheath - 1) * rho * T * cs * (|b.n| + sin(min_sheath_angle)) * BigR * dl * tstep
           ! gamma_sheath uses JOREK definition (default 4.5 for single-fluid)
 
           if (sbc_T) then
@@ -463,18 +470,18 @@ do ms=1,n_gauss
                 
                 ! Particle flux SBC: LHS term (linearization w.r.t. rho)
                 ! This is the d(flux)/d(rho) contribution needed for implicit scheme
-                ! Formula: amat_55 = + v * rho_trial * cs * |ndotB| * BigR * dl * theta * tstep
+                ! Formula: amat_55 = + v * rho_trial * cs * g_rho * BigR * dl * theta * tstep
                 ! The + sign makes the matrix entry positive, which drives rho DOWN when coupled with RHS
                 if (sbc_rho) then
                   kl5 = index_kl + (var_rho-1)*n_tor_local
                   ! Psi is the trial function for the unknown (density increment)
-                  amat_55 = v * Psi * cs_local * abs_ndotB * BigR * dl * theta * tstep
+                  amat_55 = v * Psi * cs_local * g_rho * BigR * dl * theta * tstep
                   ELM(ij5,kl5) = ELM(ij5,kl5) + amat_55 * wgauss(ms)
                 endif
                 
                 ! Heat flux SBC: LHS term (linearization w.r.t. T)
                 ! This is the d(heat_flux)/d(T) contribution for implicit scheme
-                ! Formula: amat_66 = + v * (gamma_sheath-1) * rho * T_trial * cs * |ndotB| * BigR * dl * theta * tstep
+                ! Formula: amat_66 = + v * (gamma_sheath-1) * rho * T_trial * cs * (|b.n| + sin(min_sheath_angle)) * BigR * dl * theta * tstep
                 ! The + sign makes the matrix entry positive, which drives T DOWN when coupled with RHS
                 if (sbc_T) then
                   kl6 = index_kl + (var_T-1)*n_tor_local
