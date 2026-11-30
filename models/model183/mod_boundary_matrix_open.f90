@@ -477,18 +477,27 @@ do ms=1,n_gauss
                   ! Psi is the trial function for the unknown (density increment)
                   amat_55 = v * Psi * cs_local * g_rho * BigR * dl * theta * tstep
                   ELM(ij5,kl5) = ELM(ij5,kl5) + amat_55 * wgauss(ms)
+                  ! d(flux)/d(T) through c_s = sqrt(GAMMA*T): d(c_s) = c_s/(2T) dT
+                  kl6 = index_kl + (var_T-1)*n_tor_local
+                  ELM(ij5,kl6) = ELM(ij5,kl6) + v * rho_local * Psi * cs_local/(2.d0*T_local) * g_rho &
+                                              * BigR * dl * theta * tstep * wgauss(ms)
                 endif
                 
                 ! Heat flux SBC: LHS term (linearization w.r.t. T)
                 ! This is the d(heat_flux)/d(T) contribution for implicit scheme
-                ! Formula: amat_66 = + v * (gamma_sheath-1) * rho * T_trial * cs * (|b.n| + sin(min_sheath_angle)) * BigR * dl * theta * tstep
+                ! Formula: amat_66 = + 3/2 * v * (gamma_sheath-1) * rho * T_trial * cs * (|b.n| + sin(min_sheath_angle))
+                !                    * BigR * dl * theta * tstep      (3/2: d(T*c_s)/dT with c_s = sqrt(GAMMA*T))
                 ! The + sign makes the matrix entry positive, which drives T DOWN when coupled with RHS
                 if (sbc_T) then
                   kl6 = index_kl + (var_T-1)*n_tor_local
                   ! Psi is the trial function for the unknown (temperature increment)
-                  amat_66 = v * (gamma_sheath - 1.d0) * rho_local * Psi * cs_local * abs_ndotB &
+                  amat_66 = 1.5d0 * v * (gamma_sheath - 1.d0) * rho_local * Psi * cs_local * abs_ndotB &
                             * BigR * dl * theta * tstep
                   ELM(ij6,kl6) = ELM(ij6,kl6) + amat_66 * wgauss(ms)
+                  ! d(heat_flux)/d(rho)
+                  kl5 = index_kl + (var_rho-1)*n_tor_local
+                  ELM(ij6,kl5) = ELM(ij6,kl5) + v * (gamma_sheath - 1.d0) * Psi * T_local * cs_local * abs_ndotB &
+                                              * BigR * dl * theta * tstep * wgauss(ms)
                 endif
                 
                 ! v_par BC handled in mod_boundary_conditions.f90 (node-based penalty)
