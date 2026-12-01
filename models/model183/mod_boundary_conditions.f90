@@ -107,8 +107,11 @@ contains
                           endif
                       endif
 
+                     if (bc_natural_open .and. k .eq. var_zj) cycle
+
                      ! rho, T, v_par follow bcs(bt) as in model 600 (priority: mach1 > dirichlet > natural > none);
-                     ! natural rho/T fluxes are added in mod_boundary_matrix_open.f90. Psi, Phi, zj, w: always Dirichlet.
+                     ! natural rho/T fluxes are added in mod_boundary_matrix_open.f90. Psi, Phi, w: always Dirichlet;
+                     ! zj: natural row of mod_boundary_matrix_open.f90 if bc_natural_open, else Dirichlet.
                      if (k .eq. var_rho  .and. .not. bcs(bt)%dirichlet%rho) cycle
                      if (k .eq. var_T    .and. .not. bcs(bt)%dirichlet%T  ) cycle
                      if (k .eq. var_Vpar .and. .not. (bcs(bt)%mach1 .or. bcs(bt)%dirichlet%vpar)) cycle
