@@ -8,7 +8,7 @@ base_dir = Path(os.environ.get("DATA_DIR", "."))
 IN  = base_dir / "jorek000001.h5"
 OUT = base_dir / "jorek_restart.h5"
 
-T_EDGE    = 1.0e-3     # hardcoded target edge T (comfortably above vpar_sbc_T_floor=1e-4)
+T_EDGE    = 1.0e-3     # hardcoded target edge T (comfortably above T_min=1e-4 of the input)
 VAR_T_F90 = 6          # 1-based
 
 shutil.copy(IN, OUT)

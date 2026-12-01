@@ -151,7 +151,7 @@ if (my_id .eq. 0) then
   write_ps = .false.
 
   ! Smooth the Mach-1 sign flip of v_par by default: on stellarator walls b.n changes sign along long lines,
-  ! and a step Fourier-decomposed in phi rings. coef(1) = b.n/|B| at the transition = sin(5 deg); coef(2:3) unused in 183.
+  ! and a step Fourier-decomposed in phi rings. coef(1) = b.n/|B| at the transition = sin(5 deg); coef(2) = 0 selects tanh(b.n/coef(1)), coef(2) > 0 the model-600 profile.
   vpar_smoothing      = .true.
   vpar_smoothing_coef = (/ sin(5.d0*PI/180.d0), 0.d0, 0.d0 /)
 

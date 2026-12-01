@@ -49,15 +49,15 @@ More physics details on SBC and their implementation can be found in P.C Stangeb
 
 ### Sheath boundary conditions in model 183
 
-Model 183 uses the same `bcs(i)%...` namelist inputs as the tokamak models (see [Choose Boundary Conditions](physics_options/boundary_conditions/choose_boundary_conditions.md)). The stellarator wall is boundary type 2, so the settings are written for `bcs(2)`. `bc_natural_open = .t.` is required, because $\mathbf{b}\cdot\mathbf{n}$ is evaluated in the boundary integrals.
+Model 183 uses the same `bcs(i)%...` namelist inputs as the tokamak models (see [Choose Boundary Conditions](physics_options/boundary_conditions/choose_boundary_conditions.md)). The stellarator wall is boundary type 2, so the settings are written for `bcs(2)`. `bc_natural_open = .t.` is required, because $\mathbf{b}\cdot\mathbf{n}$ is evaluated in the boundary integrals. On grids that also contain other boundary types, model 183 follows the shared presets of those types (e.g. `mach1` on types 1 and 3).
 
 **Parallel velocity** (`bcs(2)%mach1 = .t.`, build with `with_vpar`). For every wall node and toroidal plane,
 
 $$
-v_\parallel = \frac{c_s(T)\, f(\mathbf{b}\cdot\mathbf{n})}{\lvert\mathbf{B}\rvert}, \qquad c_s = \sqrt{\gamma\,\max(T, T_{min})},
+v_\parallel = \frac{c_s(T)\, f(\mathbf{b}\cdot\mathbf{n})}{\lvert\mathbf{B}\rvert}, \qquad c_s = \sqrt{\gamma\,\max(\hat T, T_{min})},
 $$
 
-and the result is Fourier-decomposed in $\varphi$. The smoothed sign $f$ is set by [`vpar_smoothing`](physics_options/boundary_conditions/vpar_smooth.md). Model 183 defaults to `vpar_smoothing = .t.` with `vpar_smoothing_coef = (sin 5°, 0, 0)`, i.e. $f=\tanh(\mathbf{b}\cdot\mathbf{n}/c_1)$ with $c_1=\sin 5^\circ=0.0872$. For example, 2 degrees: `vpar_smoothing_coef(1) = 0.0349`. For `vpar_smoothing_coef(2) > 0` the profile of the tokamak Mach-one condition is used instead. $T_{min}$ is the namelist parameter `T_min`.
+and the result is Fourier-decomposed in $\varphi$. The smoothed sign $f$ is set by [`vpar_smoothing`](physics_options/boundary_conditions/vpar_smooth.md). Model 183 defaults to `vpar_smoothing = .t.` with `vpar_smoothing_coef = (sin 5°, 0, 0)`, i.e. $f=\tanh(\mathbf{b}\cdot\mathbf{n}/c_1)$ with $c_1=\sin 5^\circ=0.0872$. For example, 2 degrees: `vpar_smoothing_coef(1) = 0.0349`. For `vpar_smoothing_coef(2) > 0` the profile of the tokamak Mach-one condition is used instead. $\hat T$ is the wall temperature after the negative-value correction `corr_neg_temp`, and $T_{min}$ is the namelist parameter `T_min`. Its default is `1.d-20`, i.e. no floor; set it explicitly (e.g. `1.d-4`) if the wall temperature can come close to zero.
 
 **Density and temperature** (`bcs(2)%dirichlet%rho/T = .f.`, `bcs(2)%natural%rho/T = .t.`). The sheath fluxes through the wall are
 
@@ -66,7 +66,7 @@ $$
 Q = (\gamma_{sh}-1)\,\rho\, T\, c_s \left(\lvert\mathbf{b}\cdot\mathbf{n}\rvert + \sin\theta_{min}\right),
 $$
 
-with $\theta_{min}$ = `min_sheath_angle` (degrees) and $\gamma_{sh}$ = `gamma_sheath`. Without a solved $v_\parallel$, $a = 1-r_\rho$, with $r_\rho$ = `density_reflection`. With a solved $v_\parallel$ and `mach1`, $a = -r_\rho$: the volume term then already carries the Bohm flux $\rho c_s\lvert\mathbf{b}\cdot\mathbf{n}\rvert$, and only the minimum-angle flux and the reflected fraction are added in the boundary integral.
+with $\theta_{min}$ = `min_sheath_angle` (degrees) and $\gamma_{sh}$ = `gamma_sheath`. Here $\rho$ and $T$ are the values after `corr_neg_dens` and `corr_neg_temp`, and $c_s=\sqrt{\gamma T}$ without the `T_min` floor. Without a solved $v_\parallel$, $a = 1-r_\rho$, with $r_\rho$ = `density_reflection`. With a solved $v_\parallel$ and `mach1`, $a = -r_\rho$: the volume term then already carries the Bohm flux $\rho c_s\lvert\mathbf{b}\cdot\mathbf{n}\rvert$, and only the minimum-angle flux and the reflected fraction are added in the boundary integral.
 
 **Potential.** $\Phi$ is a Dirichlet variable on the wall: its wall values and tangential derivatives keep the values of the restart file. The $\mathbf{E}\times\mathbf{B}$ velocity through the wall, $\mathbf{v}_E\cdot\mathbf{n} \propto \mathbf{n}\cdot(\nabla\Phi\times\mathbf{B})$, contains only derivatives of $\Phi$ along the wall. It therefore vanishes for a constant wall potential, and the $v_\parallel$ target has no $\mathbf{E}\times\mathbf{B}$ term (the tokamak Mach-one condition has one). A sheath (floating) potential on the wall is not part of this boundary condition.
 
@@ -76,7 +76,7 @@ with $\theta_{min}$ = `min_sheath_angle` (degrees) and $\gamma_{sh}$ = `gamma_sh
 - `mach1` (with `with_vpar`) is set while `bc_natural_open = .f.`;
 - `mach1` (with `with_vpar`) is set while `vpar_smoothing = .f.` or `vpar_smoothing_coef(1) <= 0`.
 
-It only prints a warning if natural `rho`/`T` is set with `bc_natural_open = .f.` (no sheath flux is applied).
+It only prints a warning if natural `rho`/`T` is set with `bc_natural_open = .f.` (no sheath flux is applied), or if natural and Dirichlet are both set for `rho` or `T` (Dirichlet wins).
 
 Example (from the `w7a_sbc_localT_dT_183` regression test):
 

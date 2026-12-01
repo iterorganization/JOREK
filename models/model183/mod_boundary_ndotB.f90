@@ -156,7 +156,7 @@ subroutine finalize_boundary_ndotB()
       T_local         = corr_neg_temp(node_list%node(i)%values(1,1,var_T))
       dT_local_dT_DOF = dcorr_neg_temp_dT(node_list%node(i)%values(1,1,var_T))
     else
-      T_local         = T_min                 ! unreachable: construct_matrix stops for SBC + with_TiTe
+      T_local         = T_min                 ! 2T placeholder: check_sbc_settings aborts for sheath BC + with_TiTe
       dT_local_dT_DOF = 0.d0
     endif
 
@@ -328,6 +328,9 @@ subroutine check_sbc_settings(my_id, node_list)
     endif
     if ((bcs(t)%natural%rho .or. bcs(t)%natural%T) .and. .not. bc_natural_open) then
       write(*,'(A,I3,A)') "WARNING: bcs(", t, ")%natural%rho/T set but bc_natural_open=.f.: no sheath flux is applied."
+    endif
+    if ((bcs(t)%natural%rho .and. bcs(t)%dirichlet%rho) .or. (bcs(t)%natural%T .and. bcs(t)%dirichlet%T)) then
+      write(*,'(A,I3,A)') "WARNING: bcs(", t, ")%natural and %dirichlet both set for rho or T: Dirichlet wins, no sheath flux."
     endif
   enddo
   if (fatal) call MPI_Abort(MPI_COMM_WORLD, 1, ierr)

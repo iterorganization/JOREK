@@ -16,7 +16,7 @@ use mod_chi
 use mod_boundary_ndotB, only: accumulate_ndotB_at_node_plane
 use mod_interp, only: interp_gvec, interp_RZP
 use mod_model_settings, only: var_Psi, var_zj, var_rho, var_T, with_vpar
-use corr_neg, only: corr_neg_temp, corr_neg_dens
+use corr_neg, only: corr_neg_temp, corr_neg_dens, dcorr_neg_temp_dT, dcorr_neg_dens_drho
 implicit none
 
 type(type_element)   :: element
@@ -65,6 +65,7 @@ real*8 :: bdotn_nodal1, bdotn_nodal2, Bmag_nodal1, Bmag_nodal2
 
 ! Particle flux SBC variables
 real*8  :: rhs_ij_5, cs_local, rho_local, abs_ndotB, g_rho, s_min, a_bohm
+real*8  :: drho_local, dT_local  ! d(rho_local)/d(rho), d(T_local)/d(T) of the corr_neg functions
 logical :: sbc_rho, sbc_T   ! natural (sheath) rho / T flux on this boundary element, from bcs() as in model 600
 
 type(type_node) :: nodes2(2), tmp_node
@@ -347,6 +348,8 @@ do ms=1,n_gauss
     if (sbc_rho .or. sbc_T) then
       rho_local = corr_neg_dens(rho0_interp(mp,ms))
       T_local = corr_neg_temp(T0_interp(mp,ms))
+      drho_local = dcorr_neg_dens_drho(rho0_interp(mp,ms))
+      dT_local   = dcorr_neg_temp_dT(T0_interp(mp,ms))
       cs_local = sqrt(GAMMA * T_local)
       s_min     = sin(min_sheath_angle*PI/180.d0)
       abs_ndotB = abs(bdotn_normalized) + s_min                   ! heat flux: |b.n| plus minimum-angle floor
@@ -354,6 +357,8 @@ do ms=1,n_gauss
     else
       rho_local = 0.d0
       T_local = 0.d0
+      drho_local = 0.d0
+      dT_local = 0.d0
       cs_local = 0.d0
       abs_ndotB = 0.d0
       g_rho = 0.d0
@@ -475,11 +480,12 @@ do ms=1,n_gauss
                 if (sbc_rho) then
                   kl5 = index_kl + (var_rho-1)*n_tor_local
                   ! Psi is the trial function for the unknown (density increment)
-                  amat_55 = v * Psi * cs_local * g_rho * BigR * dl * theta * tstep
+                  ! drho_local, dT_local: the rhs uses corr_neg_dens(rho), corr_neg_temp(T)
+                  amat_55 = v * drho_local * Psi * cs_local * g_rho * BigR * dl * theta * tstep
                   ELM(ij5,kl5) = ELM(ij5,kl5) + amat_55 * wgauss(ms)
                   ! d(flux)/d(T) through c_s = sqrt(GAMMA*T): d(c_s) = c_s/(2T) dT
                   kl6 = index_kl + (var_T-1)*n_tor_local
-                  ELM(ij5,kl6) = ELM(ij5,kl6) + v * rho_local * Psi * cs_local/(2.d0*T_local) * g_rho &
+                  ELM(ij5,kl6) = ELM(ij5,kl6) + v * rho_local * dT_local * Psi * cs_local/(2.d0*T_local) * g_rho &
                                               * BigR * dl * theta * tstep * wgauss(ms)
                 endif
                 
@@ -491,12 +497,12 @@ do ms=1,n_gauss
                 if (sbc_T) then
                   kl6 = index_kl + (var_T-1)*n_tor_local
                   ! Psi is the trial function for the unknown (temperature increment)
-                  amat_66 = 1.5d0 * v * (gamma_sheath - 1.d0) * rho_local * Psi * cs_local * abs_ndotB &
+                  amat_66 = 1.5d0 * v * (gamma_sheath - 1.d0) * rho_local * dT_local * Psi * cs_local * abs_ndotB &
                             * BigR * dl * theta * tstep
                   ELM(ij6,kl6) = ELM(ij6,kl6) + amat_66 * wgauss(ms)
                   ! d(heat_flux)/d(rho)
                   kl5 = index_kl + (var_rho-1)*n_tor_local
-                  ELM(ij6,kl5) = ELM(ij6,kl5) + v * (gamma_sheath - 1.d0) * Psi * T_local * cs_local * abs_ndotB &
+                  ELM(ij6,kl5) = ELM(ij6,kl5) + v * (gamma_sheath - 1.d0) * drho_local * Psi * T_local * cs_local * abs_ndotB &
                                               * BigR * dl * theta * tstep * wgauss(ms)
                 endif
                 
