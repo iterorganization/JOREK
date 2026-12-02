@@ -24,7 +24,9 @@
 !!         call nml_history_open()
 !!         write(nml_history_unit, nml=in1)
 !!         call nml_history_capture()
-!!   - nml_history_load:         after the restart file was imported  (jorek2_main, kinetic_main)
+!!   - nml_history_load:         at the end of every restart file import  (import_hdf5_restart,
+!!                               import_restart for binary files); ignored once the simulation
+!!                               records the history, e.g. for files read later during the run
 !!   - nml_history_update_file:  once at the start of the simulation  (jorek2_main, kinetic_main)
 !!   - nml_history_write:        while a restart file is written  (export_hdf5_restart)
 !! Restart files only receive the history after nml_history_update_file was called, i.e. in the
@@ -54,6 +56,12 @@ module mod_nml_history
   type(t_nml_segment),              save :: current             !< the segment that is running now
   logical,                          save :: have_current = .false.
   logical,                          save :: active       = .false.  !< write the history?
+
+  ! Result of the last nml_history_load, reported by nml_history_update_file
+  logical,                       save :: loaded         = .false.  !< restarted from a file?
+  character(len=:), allocatable, save :: loaded_file              !< '' for binary restart files
+  integer,                       save :: load_status    = 0
+  logical,                       save :: load_unknown   = .false.  !< entries in unknown format?
 
   !> Unit to write the namelist to between nml_history_open and nml_history_capture
   integer, public, save :: nml_history_unit = -1
@@ -127,36 +135,56 @@ contains
 
 
 
-  !> Declare that the simulation restarts at time step index_now and take over the namelist
-  !! history from the restart file  filename  (segments that started before index_now). Pass an
-  !! empty filename for restart files without history (binary restart files). Restart files
-  !! without (or with an unknown) history only produce a message.
-  subroutine nml_history_load(filename, index_now)
-    character(len=*), intent(in) :: filename   !< restart file including the extension, or ''
-    integer,          intent(in) :: index_now  !< time step index the simulation restarts from
+  !> Called at the end of every restart file import: the run continues at time step index_start,
+  !! take over the namelist history of the restart file  filename  (segments that started before
+  !! index_start). Pass an empty filename for restart files without history (binary files).
+  !! Ignored once the simulation records the history (files read later during the run, e.g. the
+  !! fields of particle simulations). Silent; nml_history_update_file reports the result.
+  subroutine nml_history_load(filename, index_start)
+    character(len=*), intent(in) :: filename     !< restart file including the extension, or ''
+    integer,          intent(in) :: index_start  !< time step index the run continues from
 
     type(t_nml_segment), allocatable :: found(:)
-    integer :: status
 
-    current%index = index_now
+    if (active) return
+
+    current%index = index_start
     if (allocated(history)) deallocate(history)
     allocate(history(0))
+    loaded       = .true.
+    loaded_file  = trim(filename)
+    load_status  = READ_OK
+    load_unknown = .false.
     if (len_trim(filename) == 0) return
 
-    call read_segments(trim(filename), found, status)
-    select case (status)
+    call read_segments(trim(filename), found, load_status, load_unknown)
+    if (load_status == READ_OK) call keep_below(found, index_start, history)
+  end subroutine nml_history_load
+
+
+
+  !> Report what nml_history_load took over from the restart file
+  subroutine report_load()
+    if (.not. loaded) return
+    if (len(loaded_file) == 0) then
+      write(*,'(1x,a,i0,a)') 'nml_history: restart at step ', current%index, &
+        ' from a binary restart file, which contains no namelist history'
+      return
+    end if
+    select case (load_status)
     case (READ_NO_FILE)
-      write(*,*) 'WARNING (nml_history): cannot read ', trim(filename), &
+      write(*,*) 'WARNING (nml_history): cannot read ', loaded_file, &
         ', the namelist history starts with this run.'
     case (READ_NO_HISTORY)
-      write(*,*) 'nml_history: ', trim(filename), ' contains no namelist history,', &
+      write(*,*) 'nml_history: ', loaded_file, ' contains no namelist history,', &
         ' the history starts with this run.'
     case default
-      call keep_below(found, index_now, history)
-      write(*,'(1x,a,i0,a)') 'nml_history: carried over the namelists of ', size(history), &
-        ' earlier run segment(s) from the restart file'
+      write(*,'(1x,a,i0,3a,i0)') 'nml_history: carried over the namelists of ', size(history), &
+        ' earlier run segment(s) from ', loaded_file, '; this run starts at step ', current%index
+      if (load_unknown) write(*,*) 'WARNING (nml_history): ', loaded_file, &
+        ' contains namelist entries in an unknown format, they are ignored.'
     end select
-  end subroutine nml_history_load
+  end subroutine report_load
 
 
 
@@ -171,9 +199,10 @@ contains
     type(t_nml_segment), allocatable :: existing(:), kept(:)
     integer(HID_T) :: file_id
     integer        :: status, ierr, i, n_removed
-    logical        :: exists
+    logical        :: exists, unknown_format
 
     active = .true.        ! this is the simulation itself: write the history to restart files
+    call report_load()
     if (.not. have_current) return
     if (.not. allocated(history)) allocate(history(0))   ! new simulation: no earlier segments
 
@@ -182,7 +211,9 @@ contains
     n_removed = 0
     inquire(file=trim(filename), exist=exists)
     if (exists) then
-      call read_segments(trim(filename), existing, status)
+      call read_segments(trim(filename), existing, status, unknown_format)
+      if (unknown_format) write(*,*) 'WARNING (nml_history): ', trim(filename), &
+        ' contains namelist entries in an unknown format, they are removed.'
       if (status == READ_OK) then
         call keep_below(existing, current%index, kept)
         n_removed = size(existing) - size(kept)
@@ -234,10 +265,12 @@ contains
 
   !> Read all run segments stored in the HDF5 file  filename, sorted by start index.
   !! status: READ_OK, READ_NO_FILE (cannot be opened) or READ_NO_HISTORY (no group /namelist)
-  subroutine read_segments(filename, segs, status)
+  !! unknown_format: the file contains segment groups that are not understood (they are skipped)
+  subroutine read_segments(filename, segs, status, unknown_format)
     character(len=*),                 intent(in)  :: filename
     type(t_nml_segment), allocatable, intent(out) :: segs(:)
     integer,                          intent(out) :: status
+    logical,                          intent(out) :: unknown_format
 
 #ifdef USE_HDF5
     type(t_nml_segment), allocatable :: found(:)
@@ -245,11 +278,12 @@ contains
     integer(SIZE_T)   :: name_size
     integer           :: ierr, storage_type, nlinks, max_corder, i, n_found, idx, ios
     character(len=64) :: name
-    logical           :: exists, unknown_format
+    logical           :: exists
 #endif
 
     allocate(segs(0))
-    status = READ_NO_FILE
+    status         = READ_NO_FILE
+    unknown_format = .false.
 #ifdef USE_HDF5
     call HDF5_open(filename, file_id, ierr)
     if (ierr /= 0) return
@@ -268,7 +302,6 @@ contains
     deallocate(segs)
     allocate(segs(nlinks))
     n_found        = 0
-    unknown_format = .false.
 
     do i = 0, nlinks - 1
       name = ''
@@ -296,9 +329,6 @@ contains
 
     call h5gclose_f(group_id, ierr)
     call HDF5_close(file_id)
-
-    if (unknown_format) write(*,*) 'WARNING (nml_history): ', filename, &
-      ' contains namelist entries in an unknown format, they are ignored.'
 
     found = segs(1:n_found)
     call move_alloc(found, segs)

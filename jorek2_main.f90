@@ -41,7 +41,7 @@ program JOREK2
   use mod_global_matrix_structure
   use mod_import_restart
   use mod_export_restart
-  use mod_nml_history, only: nml_history_load, nml_history_update_file
+  use mod_nml_history, only: nml_history_update_file
 #ifdef USE_NO_TREE
   use mod_no_tree
 #elif USE_QUADTREE
@@ -296,13 +296,6 @@ mpi_required = 0
     call import_restart(node_list, element_list, 'jorek_restart', rst_format, ierr)
     if ( ierr /= 0 ) stop
 
-    ! --- Carry over the namelist history of the restart file (see mod_nml_history)
-    if ( rst_hdf5 /= 0 ) then
-      call nml_history_load('jorek_restart.h5', index_now)
-    else
-      call nml_history_load('', index_now)   ! binary restart files contain no history
-    end if
-
     ! for variable time step Gears method
     if ( index_now <= 1 ) then
       tstep_prev = tstep
@@ -359,7 +352,8 @@ mpi_required = 0
     
  end if !   if ( restart .and. (my_id == 0) ) then
 
-  ! --- Record this run in namelist.h5; entries from later time steps are removed (see mod_nml_history)
+  ! --- Record this run in namelist.h5 and start writing the namelist history to the restart files;
+  !     the history of a restart file was taken over by import_restart (see mod_nml_history)
   if ( my_id == 0 ) call nml_history_update_file('namelist.h5')
 
   ! This is necessary for the parallel vacuum version during the code restart 

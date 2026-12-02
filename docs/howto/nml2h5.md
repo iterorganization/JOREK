@@ -124,8 +124,11 @@ The history is handled by `communication/mod_nml_history.f90` on MPI rank 0:
 - every model's `initialise_parameters` writes `&in1` to a scratch file directly after reading it
   and stores the text (`nml_history_open`, `nml_history_capture`); new models need these three
   lines as well,
-- `jorek2_main` and `kinetic_main` take over the history of `jorek_restart.h5` after a restart
-  (`nml_history_load`) and then update `namelist.h5` (`nml_history_update_file`),
+- reading a restart file (`import_hdf5_restart`, or `import_restart` for binary files) takes
+  over its history and start step (`nml_history_load`); files read after the simulation has
+  started, e.g. the fields of particle simulations, do not change the history,
+- `jorek2_main` and `kinetic_main` then update `namelist.h5` and start recording
+  (`nml_history_update_file`),
 - `export_hdf5_restart` writes the history into every restart file (`nml_history_write`).
 
 Restart files only receive the history in the simulation itself (once `nml_history_update_file`
