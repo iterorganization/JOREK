@@ -121,7 +121,7 @@ namelist /in1/  tstep, nstep, tstep_n, nstep_n,                     &
                 weights_per_family, autodistribute_ranks,           &
                 ranks_per_family, treat_axis, force_central_node,   &
                 tstep_particles, nstep_particles,                   & !Particles extension
-                proj_collection_period,                             &
+                proj_collection_period, mode_divisor                &
                 nsubstep_particles, restart_particles,              &
                 filter_perp,    filter_hyper,    filter_par,        &
                 filter_perp_n0, filter_hyper_n0, filter_par_n0,     &
