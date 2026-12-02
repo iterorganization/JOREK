@@ -68,6 +68,8 @@ $$
 
 with $\theta_{min}$ = `min_sheath_angle` (degrees) and $\gamma_{sh}$ = `gamma_sheath`. Here $\rho$ and $T$ are the values after `corr_neg_dens` and `corr_neg_temp`, and $c_s=\sqrt{\gamma T}$ without the `T_min` floor. Without a solved $v_\parallel$, $a = 1-r_\rho$, with $r_\rho$ = `density_reflection`. With a solved $v_\parallel$ and `mach1`, $a = -r_\rho$: the volume term then already carries the Bohm flux $\rho c_s\lvert\mathbf{b}\cdot\mathbf{n}\rvert$, and only the minimum-angle flux and the reflected fraction are added in the boundary integral.
 
+With natural `rho`, set `rho_min_neg` well below the wall density (e.g. `1.d-3`). If it is not set, `corr_neg_dens` uses `rho_1` as threshold and keeps the density in the flux above `0.5*rho_1`; the particle flux then does not vanish for $\rho \to 0$ and the wall density can become negative. See [corr_neg](corr_neg.md).
+
 **Potential.** $\Phi$ is a Dirichlet variable on the wall: its wall values and tangential derivatives keep the values of the restart file. The $\mathbf{E}\times\mathbf{B}$ velocity through the wall, $\mathbf{v}_E\cdot\mathbf{n} \propto \mathbf{n}\cdot(\nabla\Phi\times\mathbf{B})$, contains only derivatives of $\Phi$ along the wall. It therefore vanishes for a constant wall potential, and the $v_\parallel$ target has no $\mathbf{E}\times\mathbf{B}$ term (the tokamak Mach-one condition has one). A sheath (floating) potential on the wall is not part of this boundary condition.
 
 **Start-up checks.** `check_sbc_settings` examines the boundary types present in the grid and aborts the run if
@@ -76,7 +78,7 @@ with $\theta_{min}$ = `min_sheath_angle` (degrees) and $\gamma_{sh}$ = `gamma_sh
 - `mach1` (with `with_vpar`) is set while `bc_natural_open = .f.`;
 - `mach1` (with `with_vpar`) is set while `vpar_smoothing = .f.` or `vpar_smoothing_coef(1) <= 0`.
 
-It only prints a warning if natural `rho`/`T` is set with `bc_natural_open = .f.` (no sheath flux is applied), or if natural and Dirichlet are both set for `rho` or `T` (Dirichlet wins).
+It only prints a warning if natural `rho`/`T` is set with `bc_natural_open = .f.` (no sheath flux is applied), if natural and Dirichlet are both set for `rho` or `T` (Dirichlet wins), or if natural `rho` is used while `rho_min_neg` is not set.
 
 Example (from the `w7a_sbc_localT_dT_183` regression test):
 

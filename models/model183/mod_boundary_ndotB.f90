@@ -289,7 +289,7 @@ subroutine check_sbc_settings(my_id, node_list)
   !---------------------------------------------------------------------------
   use mpi
   use data_structure,     only: type_node_list
-  use phys_module,        only: bcs, max_bnd_types, bc_natural_open, vpar_smoothing, vpar_smoothing_coef
+  use phys_module,        only: bcs, max_bnd_types, bc_natural_open, vpar_smoothing, vpar_smoothing_coef, rho_min_neg, rho_1
   use mod_model_settings, only: with_vpar, with_TiTe
   implicit none
   integer,               intent(in) :: my_id
@@ -331,6 +331,11 @@ subroutine check_sbc_settings(my_id, node_list)
     endif
     if ((bcs(t)%natural%rho .and. bcs(t)%dirichlet%rho) .or. (bcs(t)%natural%T .and. bcs(t)%dirichlet%T)) then
       write(*,'(A,I3,A)') "WARNING: bcs(", t, ")%natural and %dirichlet both set for rho or T: Dirichlet wins, no sheath flux."
+    endif
+    if (bcs(t)%natural%rho .and. .not. bcs(t)%dirichlet%rho .and. bc_natural_open .and. rho_min_neg < 0.d0) then
+      write(*,'(A,I3,A,ES10.3)') "WARNING: bcs(", t, ")%natural%rho with rho_min_neg not set: corr_neg_dens uses rho_1 =", rho_1
+      write(*,'(A)')             "  as threshold, so the wall particle flux does not vanish for rho -> 0 and the wall density can"
+      write(*,'(A)')             "  become negative. Set rho_min_neg well below the wall density."
     endif
   enddo
   if (fatal) call MPI_Abort(MPI_COMM_WORLD, 1, ierr)
