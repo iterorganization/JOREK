@@ -74,10 +74,12 @@ contains
 
 
   !> Store the namelist written to nml_history_unit as the namelist of the current run segment and
-  !! close the unit. Resets the history, i.e. assumes a new simulation until nml_history_load is
-  !! called.
+  !! close the unit. The history loaded from a restart file and the start index are not touched.
+  !! Once the simulation records the history (nml_history_update_file was called), the namelist of
+  !! the running segment is fixed and later captures (e.g. by a second parameter initialisation)
+  !! are ignored.
   subroutine nml_history_capture()
-    call capture_unit(nml_history_unit)
+    if (.not. active) call capture_unit(nml_history_unit)
     close(nml_history_unit)
     nml_history_unit = -1
   end subroutine nml_history_capture
@@ -119,12 +121,8 @@ contains
 
     call date_and_time(d, t, z)
     current%date  = d(1:4)//'-'//d(5:6)//'-'//d(7:8)//' '//t(1:2)//':'//t(3:4)//':'//t(5:6)//' UTC'//z
-    current%index = 0
     have_current  = ( total > 0 )
     if (.not. have_current) write(*,*) 'WARNING (nml_history): empty namelist, no history will be written'
-
-    if (allocated(history)) deallocate(history)
-    allocate(history(0))
   end subroutine capture_unit
 
 
@@ -177,6 +175,7 @@ contains
 
     active = .true.        ! this is the simulation itself: write the history to restart files
     if (.not. have_current) return
+    if (.not. allocated(history)) allocate(history(0))   ! new simulation: no earlier segments
 
     ! --- Entries of the existing file that started before the current run segment
     allocate(kept(0))
@@ -226,6 +225,7 @@ contains
     integer(HID_T), intent(in) :: file_id
 
     if ( (.not. active) .or. (.not. have_current) ) return
+    if (.not. allocated(history)) allocate(history(0))
     call write_segments(file_id, [history, current])
   end subroutine nml_history_write
 #endif
