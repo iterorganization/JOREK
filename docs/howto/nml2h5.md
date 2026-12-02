@@ -33,8 +33,9 @@ The group names have six digits like the restart file names. Groups with five-di
 - Since it is genuine namelist output, it can be used directly as input file for a rerun.
 - When the simulation is restarted, the history is taken over from `jorek_restart.h5`: segments
   that started before the restart index are kept, the new segment is added.
-- Only the main simulation records the history. Diagnostics and other programs that read restart
-  files do not modify it, and programs that do not read the namelist write no history.
+- Only the simulation itself records the history: `jorek2_main` and `kinetic_main` (the particle
+  simulation, which always restarts from `jorek_restart.h5`). Diagnostics and other programs that
+  read restart files or the namelist do not modify it.
 - Binary restart files (`rst_hdf5=0`) contain no history.
 
 ## The file namelist.h5
@@ -123,8 +124,8 @@ The history is handled by `communication/mod_nml_history.f90` on MPI rank 0:
 - every model's `initialise_parameters` writes `&in1` to a scratch file directly after reading it
   and stores the text (`nml_history_open`, `nml_history_capture`); new models need these three
   lines as well,
-- `jorek2_main` takes over the history of `jorek_restart.h5` after a restart (`nml_history_load`)
-  and then updates `namelist.h5` (`nml_history_update_file`),
+- `jorek2_main` and `kinetic_main` take over the history of `jorek_restart.h5` after a restart
+  (`nml_history_load`) and then update `namelist.h5` (`nml_history_update_file`),
 - `export_hdf5_restart` writes the history into every restart file (`nml_history_write`).
 
 Restart files only receive the history in the simulation itself (once `nml_history_update_file`

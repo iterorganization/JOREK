@@ -24,8 +24,8 @@
 !!         call nml_history_open()
 !!         write(nml_history_unit, nml=in1)
 !!         call nml_history_capture()
-!!   - nml_history_load:         after the restart file was imported  (jorek2_main)
-!!   - nml_history_update_file:  once at the start of the simulation  (jorek2_main)
+!!   - nml_history_load:         after the restart file was imported  (jorek2_main, kinetic_main)
+!!   - nml_history_update_file:  once at the start of the simulation  (jorek2_main, kinetic_main)
 !!   - nml_history_write:        while a restart file is written  (export_hdf5_restart)
 !! Restart files only receive the history after nml_history_update_file was called, i.e. in the
 !! simulation itself; diagnostics and converters that also read the namelist write no history.
