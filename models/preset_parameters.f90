@@ -668,6 +668,10 @@ subroutine preset_parameters
   tgnum_A3           = 0.d0
 
   keep_current_prof  = .true.               ! Keep the current_source term
+  keep_current_prof_open = .true.      ! Apply the current_source term only in the confined region
+  keep_current_psin_cutoff   = 0.98d0
+  keep_current_psin_sig      = 0.01d0
+  keep_current_z_sig         = 0.02d0
   init_current_prof  = .false.
   current_prof_initialized = .false.
   
@@ -790,6 +794,8 @@ subroutine preset_parameters
   D_neutral_p = 1.d-5
   delta_n_convection = 0
   nimp_bg = 0.
+  nimp_bg_file = 'none'
+  nimp_bg_profile_type(:) = 0
 
   n_adas = 1
   adas_dir = ' '
@@ -939,8 +945,7 @@ part_group_configs(:)%kin_bg_coll_type       = 'Homma2020'
 part_group_configs(:)%homma2020_alpha        = 1.5d0
 part_group_configs(:)%ics_group_idx          = -1
 
-!----- specific to rep 
-part_group_configs(:)%num_re                 = 0.d0
+!----- specific to rep
 part_group_configs(:)%re_energy              = 0.d0
 part_group_configs(:)%re_std_energy          = 0.d0
 part_group_configs(:)%re_pitch               = 0.d0
@@ -948,6 +953,8 @@ part_group_configs(:)%re_pitch               = 0.d0
 !----- specific to epf
 part_group_configs(:)%T_maxwell              = 0.d0
 part_group_configs(:)%n_phi_planes           = 0
+
+!----- specific to rep and epf
 part_group_configs(:)%n_particles_total      = 0.d0
 
 
