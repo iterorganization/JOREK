@@ -243,6 +243,11 @@ do ms=1,n_gauss
 
     dl = sqrt(x_s(mp,ms)**2 + y_s(mp,ms)**2)
     xjac = x_t(mp,ms)*y_s(mp,ms) - x_s(mp,ms)*y_t(mp,ms)
+    ! R and Z derivatives of x_p, y_p (as in mod_elt_matrix_fft.f90; xjac has the opposite sign in this routine)
+    x_p_x = (x_tp(mp,ms)*y_s(mp,ms) - x_sp(mp,ms)*y_t(mp,ms))/xjac
+    x_p_y = (x_sp(mp,ms)*x_t(mp,ms) - x_tp(mp,ms)*x_s(mp,ms))/xjac
+    y_p_x = (y_tp(mp,ms)*y_s(mp,ms) - y_sp(mp,ms)*y_t(mp,ms))/xjac
+    y_p_y = (y_sp(mp,ms)*x_t(mp,ms) - y_tp(mp,ms)*x_s(mp,ms))/xjac
     xjac_x = (x_tt(mp,ms)*y_s(mp,ms)**2 - y_tt(mp,ms)*x_s(mp,ms)*y_s(mp,ms) - 2.d0*x_st(mp,ms)*y_t(mp,ms)*y_s(mp,ms) &
 	       + y_st(mp,ms)*(x_t(mp,ms)*y_s(mp,ms) + x_s(mp,ms)*y_t(mp,ms)) &
 	       + x_ss(mp,ms)*y_t(mp,ms)**2 - y_ss(mp,ms)*x_t(mp,ms)*y_t(mp,ms))/xjac
