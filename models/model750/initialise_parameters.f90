@@ -144,6 +144,7 @@ namelist /in1/  tstep, nstep, tstep_n, nstep_n,                     &
                 delta_psi_GS, newton_GS_fixbnd, newton_GS_freebnd,  &
                 pastix_maxthrd, centralize_harm_mat, treat_axis,    &
                 tstep_particles, nstep_particles,                   & !Particles extension
+                proj_collection_period, mode_divisor,               &
                 nsubstep_particles, restart_particles,              &
                 filter_perp,    filter_hyper,    filter_par,        &
                 filter_perp_n0, filter_hyper_n0, filter_par_n0,     &
