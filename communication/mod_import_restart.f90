@@ -16,6 +16,7 @@ subroutine import_restart(node_list, element_list, filename, format_rst, ierr, n
   use equil_info
   use mod_boundary
   use basis_at_gaussian
+  use mod_nml_history, only: nml_history_load
 
   implicit none
   
@@ -47,6 +48,8 @@ subroutine import_restart(node_list, element_list, filename, format_rst, ierr, n
            filename=trim(filename)//'.rst', format_rst=format_rst, error=ierr, &
            no_perturbations=no_perturbations, use_3D_rtree=use_3D_rtree)
    endif
+    ! --- Binary restart files contain no namelist history, only record the start step
+    call nml_history_load('', index_start)
 
   else if ( rst_hdf5 == 1 ) then
     write(*,*) " Restart from HDF5 file " // trim(filename) // '.h5'
@@ -972,6 +975,7 @@ subroutine import_hdf5_restart(node_list, element_list, filename, format_rst, er
   use pellet_module
   use vacuum, only: import_HDF5_restart_vacuum, current_FB_fact
   use mod_element_rtree, only: populate_element_rtree
+  use mod_nml_history, only: nml_history_load
 #ifdef USE_HDF5
   use hdf5
   use hdf5_io_module
@@ -2475,6 +2479,9 @@ subroutine import_hdf5_restart(node_list, element_list, filename, format_rst, er
   write (6,*) " ERROR: trying to import with hdf5 but USE_HDF5 was not set at compile-time"
 #endif
   call populate_element_rtree(node_list, element_list, use_3D_rtree)
+
+  ! --- Take over the namelist history of the restart file (see mod_nml_history)
+  call nml_history_load(trim(filename), index_start)
 
   equil_initialized = .true.
   write(*,*) ' restart complete '
