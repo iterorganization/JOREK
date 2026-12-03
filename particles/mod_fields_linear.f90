@@ -401,7 +401,7 @@ subroutine do_read(this, sim, ev)
         end if
         inquire(file=trim(restart_file), exist=file_exists)
         if (file_exists) then
-          call import_hdf5_restart(f%node_list,f%element_list,restart_file,this%rst_format,ierr,field_import=.true.)
+          call import_hdf5_restart(f%node_list,f%element_list,restart_file,this%rst_format,ierr)
           f%static = .true.
         else
           if (my_id .eq. 0) write(*,*) "ERROR: file ", trim(restart_file), " does not exist"
@@ -433,7 +433,7 @@ subroutine do_read(this, sim, ev)
           write(restart_file,'(A,A)') trim(tmp_name), '.h5'
           inquire(file=trim(restart_file), exist=file_exists)
           if (file_exists) then
-            call import_hdf5_restart(f%node_list,f%element_list,trim(restart_file),this%rst_format,ierr,field_import=.true.)
+            call import_hdf5_restart(f%node_list,f%element_list,trim(restart_file),this%rst_format,ierr)
             if (ierr .ne. 0) then
               if (my_id .eq. 0) write(*,*) "ERROR: cannot open restart file"
               call exit(1)
@@ -550,7 +550,7 @@ subroutine merge_restart(node_list,element_list, restart_file, format_rst,my_id,
   tstart_old = t_start
 
   ! Import new values
-  call import_hdf5_restart(node_list,element_list, restart_file, format_rst, ierr,field_import=.true.)
+  call import_hdf5_restart(node_list,element_list, restart_file, format_rst, ierr)
   if (node_list%n_nodes /= n_nodes_old) then
     write(*,*) 'ERROR: Node count changed between interpolated field files.'
     write(*,*) '  previous node count = ', n_nodes_old
