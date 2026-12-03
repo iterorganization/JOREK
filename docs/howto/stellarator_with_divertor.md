@@ -87,6 +87,9 @@ Example (from the `w7a_sbc_localT_dT_183` regression test):
  bcs(2)%mach1       = .t.    ! v_par = c_s(T) f(b.n)/|B|
  bcs(2)%dirichlet%T = .f.    ! wall T evolves under the sheath heat flux
  bcs(2)%natural%T   = .t.
+ bcs(2)%dirichlet%rho = .f.  ! wall rho evolves under the sheath particle flux
+ bcs(2)%natural%rho   = .t.
+ rho_min_neg        = 1.d-3  ! threshold of corr_neg_dens, well below the wall density
  T_min              = 1.d-4  ! c_s floor
 ```
 
