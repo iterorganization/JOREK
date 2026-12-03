@@ -113,7 +113,6 @@ call sim%initialize()
 
 ! Loading the jorek fields
 if (restart) then
-  write(*,*) "DEBUG : proc ", sim%my_id, "mode_divisor", mode_divisor
   fieldreader = event(read_jorek_fields_interp_linear(basename='jorek', i=-1, mode_divisor=mode_divisor))
   call with(sim, fieldreader)
 else
