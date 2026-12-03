@@ -7,9 +7,9 @@ use pellet_module
 use vacuum
 use live_data
 #ifdef USE_CATALYST
-  use mod_catalyst_adaptor, only: catalyst_scripts
-  use mod_nml_history, only: nml_history_open, nml_history_unit, nml_history_capture
+use mod_catalyst_adaptor, only: catalyst_scripts
 #endif
+use mod_nml_history, only: nml_history_open, nml_history_unit, nml_history_capture
 
 implicit none
 
