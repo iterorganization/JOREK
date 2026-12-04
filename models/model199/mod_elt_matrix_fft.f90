@@ -358,7 +358,7 @@ do ms=1, n_gauss
        do mz_h = 1, n_tor
          cqz(4*(mz_h-1)+1:4*mz_h) = cq * HZ(mz_h,mp)          ! q functions c_k(s,t) Z_m(phi) at this point
        enddo
-       dV_h = wst * BigR * xjac                               ! plane-local (on a 3D grid xjac, BigR depend on mp too)
+       dV_h = wst * BigR * xjac                               ! same weight on every plane (xjac, BigR do not depend on mp here)
        sB_h = sqrt((F0*F0 + ps0_x*ps0_x + ps0_y*ps0_y)/BigR**2)
        do q_h = 1, nqh
          Mh(:,q_h) = Mh(:,q_h) + dV_h *                  cqz * cqz(q_h)
