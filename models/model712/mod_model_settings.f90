@@ -22,6 +22,19 @@ module mod_model_settings
 
   integer, parameter :: n_mod_ext            = 0 !< this model is not a model family => no extensions
 
+  ! n_var     : Number of variables solved for in this model.
+  ! n_eq_var  : Number of fields reconstructed at quadrature points
+  !             in the eq_g, eq_s, eq_t, ... arrays for evaluating
+  !             the equations. These fields need not all be solved.
+  !             Must be consistent with the fields in the restart file,
+  !             which must contain at least n_eq_var fields in the
+  !             expected order.
+  ! var_index : Maps each solved variable to its corresponding field
+  !             in the nodal storage (node_list%node%values).
+  !
+  ! In standard MHD models, n_eq_var = n_var and var_index is
+  ! the identity mapping. Other models may use additional fields
+  ! that are not independent unknowns.
   integer, parameter :: n_var    = 10
   integer, parameter :: n_eq_var = n_var
   integer, private :: i_var_index

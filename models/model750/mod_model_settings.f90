@@ -35,6 +35,19 @@ integer, parameter :: i_ext_impurities     = 3
 logical, parameter :: with_ext(n_mod_ext) = (/ with_TiTe, with_neutrals, with_impurities /)
 
 ! --- number of variables (for base model, extension, and in total)
+! n_var     : Number of variables solved for in this model.
+! n_eq_var  : Number of fields reconstructed at quadrature points
+!             in the eq_g, eq_s, eq_t, ... arrays for evaluating
+!             the equations. These fields need not all be solved.
+!             Must be consistent with the fields in the restart file,
+!             which must contain at least n_eq_var fields in the
+!             expected order.
+! var_index : Maps each solved variable to its corresponding field
+!             in the nodal storage (node_list%node%values).
+!
+! In standard MHD models, n_eq_var = n_var and var_index is
+! the identity mapping. Other models may use additional fields
+! that are not independent unknowns.
 integer, parameter :: n_var_base        = 8         !< number of variables in base model
 integer, parameter :: n_var_TiTe        = sum(merge( (/1/), (/0/), with_TiTe      ))
 integer, parameter :: n_var_neutrals    = sum(merge( (/1/), (/0/), with_neutrals  ))
