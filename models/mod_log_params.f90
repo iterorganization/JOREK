@@ -200,6 +200,8 @@ write(*,'(1x,a)',advance='no') ' USE_DOMM            : '
   write(*,200)
   write(*,  112) ' jorek_model    =  ', jorek_model       
   write(*,  112) ' n_var          =  ', n_var             
+  write(*,  112) ' n_eq_var       =  ', n_eq_var
+  write(*,'(A,*(i12))') ' var_index      =  ', var_index
   write(*,112, advance='no') ' variable_names ='
   do i = 1, n_var
     write(*,'(" ",a)', advance='no') trim(variable_names(i))
