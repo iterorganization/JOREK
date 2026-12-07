@@ -21,6 +21,8 @@ integer :: ierr,err,i
 ! --- Namelist with input parameters.
 namelist /in1/  tstep, nstep, tstep_n, nstep_n,                     &
                 rst_hdf5, rst_hdf5_version, keep_current_prof,      &
+                keep_current_prof_open, keep_current_psin_cutoff,   &
+                keep_current_psin_sig, keep_current_z_sig,          &
                 eta, visco, visco_par, visco_par_par,               &
                 restart, rst_format, regrid, bootstrap, write_ps,   &
                 bootstrap_psin_cutoff,                              &
@@ -175,7 +177,8 @@ namelist /in1/  tstep, nstep, tstep_n, nstep_n,                     &
                 drift_distance, energy_teleported,                  &
                 K_Dmv, A_Dmv, L_tube, V_Dmv, P_Dmv,                 &
                 spi_Vel_diff, t_ns, JET_MGI, ASDEX_MGI,             &
-                delta_n_convection, nimp_bg, output_prad_phi,       &
+                delta_n_convection, nimp_bg, nimp_bg_file,          &
+                nimp_bg_profile_type, output_prad_phi,              &
                 RMP_on, RMP_har_cos,RMP_har_sin, spi_shard_file,    &
                 spi_plume_file, spi_plume_hdf5,                     &
                 RMP_growth_rate, RMP_ramp_up_time,                  &
@@ -195,8 +198,9 @@ namelist /in1/  tstep, nstep, tstep_n, nstep_n,                     &
                 voltage_coils, vert_FB_amp, find_pf_coil_currents,  &
                 delta_psi_GS, newton_GS_fixbnd, newton_GS_freebnd,  &
                 pastix_maxthrd, eta_ohmic, centralize_harm_mat,     &
-                vert_FB_amp_ts, vert_FB_gain, vert_pos_file,        & 
-                vert_FB_tact, start_VFB_ts, I_coils_max, rad_FB_amp,&
+                vert_FB_amp_ts, vert_FB_gain, axis_pos_file,        & 
+                rad_FB_amp_ts, rad_FB_gain,                         &
+                pos_FB_tact, start_PFB_ts, I_coils_max, rad_FB_amp, &
                 autodistribute_modes, modes_per_family,             &
                 mode_families_modes, n_mode_families,               &
                 weights_per_family, autodistribute_ranks,           &
@@ -372,6 +376,14 @@ if ( my_id == 0 ) then
     write(*,*) "ERROR: index_main_imp:", index_main_imp
     stop
   end if
+
+  do i = 1, n_adas
+    if (nimp_bg_profile_type(i) < 0 .or. nimp_bg_profile_type(i) > 2) then
+      write(*,*) "ERROR: Invalid nimp_bg_profile_type for impurity ", i, ": ", nimp_bg_profile_type(i)
+      write(*,*) "       Only 0 (uniform), 1 (profile 1), 2 (profile 2) are allowed. EXITING!"
+      stop
+    end if
+  end do
 
   do i = 1,n_inj
     if (drift_distance(i) < 0.d0 .or. energy_teleported(i) < 0.d0) then 
