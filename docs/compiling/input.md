@@ -549,7 +549,7 @@ render_with_liquid: false
 | **rho_min_neg** | -1.d12 | minimum density, used for correcting negative values |  |  | x | x | x | x | x | x |
 | **implicit_heat_source** | 0. | Choose = 1.d0 to fully switch on the implicit heat source for numerical stabilization |  |  |  | x |  |  |  |  |
 | **n_tor_fft_thresh** | 2 | If n_tor >= n_tor_fft_thresh, element_matrix_fft will be used | x | x | x | x | x | x | x | x |
-| **hybrid_par** | .false. | Hybrid parallel heat conduction of Guenter et al., JCP 226 (2007) 2306: the parallel gradient is projected element-wise onto a bilinear space. For n_tor > 1 it needs element_matrix_fft |  |  | x |  |  |  |  |  |
+| **hybrid_par** | .false. | Hybrid parallel heat conduction of Guenter et al., JCP 226 (2007) 2306: the parallel gradient is projected element-wise onto a bilinear space. |  |  | x |  |  |  |  |  |
 | **corr_neg_temp_coef** | 0.5, 0.5 | Parameters used in models/corr_neg.f90 | x | x | x | x | x | x | x | x |
 | **corr_neg_dens_coef** | 0.5, 0.5 | Parameters used in models/corr_neg.f90 | x | x | x | x | x | x | x | x |
 | **thermalization** | .true. | If true turns on the ion-electron thermalization term |  |  |  | x |  | x | x | x |
