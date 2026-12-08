@@ -19,4 +19,6 @@ vpar_smoothing_coef(1) = 0.02     ! B.n/B at which the transition takes place
 vpar_smoothing_coef(2) = 0.016    ! width for transition the vpar = 0 --> vpar=cs
 vpar_smoothing_coef(3) = 0.005754 ! offset to make vpar=0 at 0 degrees
 ```
+For the stellarator model 183, see [Sheath boundary conditions in model 183](../../stellarator_with_divertor.md#sheath-boundary-conditions-in-model-183).
+
 [1] [F J Artola et al 2021 Plasma Phys. Control. Fusion 63 064004](https://iopscience.iop.org/article/10.1088/1361-6587/abf620)
