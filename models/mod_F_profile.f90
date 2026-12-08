@@ -73,8 +73,7 @@ subroutine F_profile(xpoint2,xcase2,Z,Z_xpoint,psi,psi_axis,psi_bnd,&
 
     ! --- There are some rules when using FF_coefs with the F-profile in Full-MHD
     if (myFF_1 .ne. 0.d0) then
-      write(*,*)'Full-MHD Warning!!! The F-profile does not like it if FF_1 is not zero !!!'
-      write(*,*)'                    if you don,t respect this rule, we cannot guarantee that your F-profile and FFprime will be consistent!'
+      write(*,*)'Full-MHD Warning: Analytical F-profile integration requires FF_1 = 0.'
     endif
     if (myFF_coef(4) .gt. 0.01) then
       write(*,*)'Full-MHD Warning!!! The tanh at FF_coef(5) with width FF_coef(4) is supposed to be a cut-off at the plasma edge !!!'
@@ -298,9 +297,6 @@ subroutine F_profile(xpoint2,xcase2,Z,Z_xpoint,psi,psi_axis,psi_bnd,&
      dFF_dpsi_dz   = dFF_dpsi_dz   * current_FB_fact
   
   end if
-
-  ! FF_1 is already included in the integrated F-profile. Adding it here
-  ! would violate FFprime_prof = F*dF/dpsi for nonzero profile endpoints.
 
   return
 end subroutine F_profile
