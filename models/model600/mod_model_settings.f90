@@ -40,6 +40,19 @@ logical, parameter :: with_ext(n_mod_ext) = &
   (/ with_TiTe, with_vpar, with_rho, with_neutrals, with_impurities, with_refluid /)
 
 ! --- number of variables (for base model, extension, and in total)
+! n_var     : Number of variables solved for in this model.
+! n_eq_var  : Number of fields reconstructed at quadrature points
+!             in the eq_g, eq_s, eq_t, ... arrays for evaluating
+!             the equations. These fields need not all be solved.
+!             Must be consistent with the fields in the restart file,
+!             which must contain at least n_eq_var fields in the
+!             expected order.
+! var_index : Maps each solved variable to its corresponding field
+!             in the nodal storage (node_list%node%values).
+!
+! In standard MHD models, n_eq_var = n_var and var_index is
+! the identity mapping. Other models may use additional fields
+! that are not independent unknowns.
 integer, parameter :: n_var_base        = 5         !< number of variables in base model
 integer, parameter :: n_var_TiTe        = sum(merge( (/1/), (/0/), with_TiTe      ))
 integer, parameter :: n_var_vpar        = sum(merge( (/1/), (/0/), with_vpar      ))
@@ -50,6 +63,9 @@ integer, parameter :: n_var_refluid     = sum(merge( (/1/), (/0/), with_refluid 
 integer, parameter :: n_var_ext(n_mod_ext) = (/ n_var_TiTe, n_var_vpar, n_var_rho, n_var_neutrals,         &
   n_var_impurities, n_var_refluid /)
 integer, parameter :: n_var = n_var_base + sum(n_var_ext) !< total number of variables
+integer, parameter :: n_eq_var = n_var
+integer, private :: i_var_index
+integer, dimension(n_var), parameter :: var_index = (/ (i_var_index, i_var_index=1,n_var) /)
 
 ! --- variable indices for the base model
 integer, parameter :: var_psi  = 1
