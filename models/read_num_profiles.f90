@@ -96,6 +96,15 @@ subroutine read_num_profiles(my_id)
 
       ! --- New integrator - stores G = 2 * int(FF' dpsi_n) rather than sqrt(G)
       if (Fprofile_new_integrator) then
+        if ( allocated(intg_ffprime_y0) ) deallocate( intg_ffprime_y0 )
+        if ( allocated(intg_ffprime_y1) ) deallocate( intg_ffprime_y1 )
+        if ( allocated(intg_ffprime_y2) ) deallocate( intg_ffprime_y2 )
+        if ( allocated(intg_ffprime_y3) ) deallocate( intg_ffprime_y3 )
+        call tr_allocate(intg_ffprime_y0,1,n_Fprofile_internal,"intg_ffprime_y0",CAT_GRID)
+        call tr_allocate(intg_ffprime_y1,1,n_Fprofile_internal,"intg_ffprime_y1",CAT_GRID)
+        call tr_allocate(intg_ffprime_y2,1,n_Fprofile_internal,"intg_ffprime_y2",CAT_GRID)
+        call tr_allocate(intg_ffprime_y3,1,n_Fprofile_internal,"intg_ffprime_y3",CAT_GRID)
+        num_ffprime_y0 = num_ffprime_y0 + FF_1 !< This was minused of earlier, but is needed for the new integrator
         call integrate_ffprime()
         !> First deriv of G is exactly -2 * FF'(psi_n)
         do i = 1, num_ffprime_len
