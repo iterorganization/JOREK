@@ -168,21 +168,41 @@ subroutine F_profile(xpoint2,xcase2,Z,Z_xpoint,psi,psi_axis,psi_bnd,&
       dprof0_dpsi  = dFmid
       dprof0_dpsi2 = d2Fmid
       dprof0_dpsi3 = d3Fmid
-    ! --- It's not F' that we integrate in the routine "integrate_F_profile"
-    ! --- It's (F^2)', and therefore the denormalisation is not just a matter of a factor delta_psi
+
+
+    ! --- Get F from integrated ffprime profile (2 integrators)
     else
-      if (F0 .lt. 0.d0) Fmid   = - Fmid  
-      if (F0 .lt. 0.d0) dFmid  = - dFmid 
-      if (F0 .lt. 0.d0) d2Fmid = - d2Fmid
-      if (F0 .lt. 0.d0) d3Fmid = - d3Fmid
-      prof0        = + ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(+0.5)
-      dprof0_dpsi  = + ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-0.5) * (Fmid * dFmid)
-      dprof0_dpsi2 = - ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-1.5) * (Fmid * dFmid)**2 &
-                     + ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-0.5) * (dFmid**2 + Fmid * d2Fmid) / delta_psi
-      dprof0_dpsi3 = + 3 * ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-2.5) * (Fmid * dFmid)**3 &
-                     - ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-1.5) * ( (2 * d2Fmid * dFmid * Fmid**2) + 2 * (dFmid**3 * Fmid)) / delta_psi &
-                     - ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-1.5) * ((dFmid**3) * Fmid + d2Fmid * dFmid * Fmid**2) / delta_psi &
-                     + ( delta_psi * (Fmid**2 - F0**2) + F0**2 ) ** (-0.5) * ( (3 * dFmid * d2Fmid) + (Fmid * d3Fmid) ) / (delta_psi)**2
+      ! --- New integrator
+      ! --- Stored G = 2 * int(FF' dpsi_n), rather than sqrt(G) in the legacy
+      ! --- G = (1/dp)(F^2 - F0^2),   dp = psi_bnd - psi_ax,   F0 - F at the boundary!
+      ! --- intg_ffprime_yX are derivs of F in psi_n, we have :
+      !              Fmid = (1/dp) * ( F^2 - F0^2   )
+      !             dFmid =   2    * ( FF'          )
+      !            d2Fmid =  2dp   * ((F')^2 + FF'' )
+      !            d3Fmid = 2dp^2  * (3F'F'' + FF''')
+      if (Fprofile_new_integrator) then
+        prof0        = (delta_psi*Fmid + F0**2)**(0.5d0)
+        dprof0_dpsi  =  dFmid / (2*prof0)
+        dprof0_dpsi2 = (d2Fmid/(2*delta_psi   ) - (dprof0_dpsi)**2          ) / prof0
+        dprof0_dpsi3 = (d3Fmid/(2*delta_psi**2) - 3*dprof0_dpsi*dprof0_dpsi2) / prof0
+
+      ! --- Legacy integrator
+      ! --- It's not F' that we integrate in the routine "integrate_F_profile"
+      ! --- It's (F^2)', and therefore the denormalisation is not just a matter of a factor delta_psi
+      else
+        if (F0 .lt. 0.d0) Fmid   = - Fmid
+        if (F0 .lt. 0.d0) dFmid  = - dFmid
+        if (F0 .lt. 0.d0) d2Fmid = - d2Fmid
+        if (F0 .lt. 0.d0) d3Fmid = - d3Fmid
+        prof0        = + ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(+0.5)
+        dprof0_dpsi  = + ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-0.5) * (Fmid * dFmid)
+        dprof0_dpsi2 = - ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-1.5) * (Fmid * dFmid)**2 &
+                      + ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-0.5) * (dFmid**2 + Fmid * d2Fmid) / delta_psi
+        dprof0_dpsi3 = + 3 * ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-2.5) * (Fmid * dFmid)**3 &
+                      - ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-1.5) * ( (2 * d2Fmid * dFmid * Fmid**2) + 2 * (dFmid**3 * Fmid)) / delta_psi &
+                      - ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-1.5) * ((dFmid**3) * Fmid + d2Fmid * dFmid * Fmid**2) / delta_psi &
+                      + ( delta_psi * (Fmid**2 - F0**2) + F0**2 ) ** (-0.5) * ( (3 * dFmid * d2Fmid) + (Fmid * d3Fmid) ) / (delta_psi)**2
+      endif
       if (F0 .lt. 0.d0) prof0        = - prof0
       if (F0 .lt. 0.d0) dprof0_dpsi  = - dprof0_dpsi 
       if (F0 .lt. 0.d0) dprof0_dpsi2 = - dprof0_dpsi2
