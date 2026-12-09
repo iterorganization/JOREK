@@ -1005,7 +1005,7 @@ module phys_module
   integer :: find_RZ_nearby_iter  !< the maximum newton iterations used in find_RZ_nearby 
   real*8  :: find_RZ_nearby_tol   !< the squared element tolerance used in find_RZ_nearby for finding a position inside an element (unit: element size)
   real*8  :: mode_divisor         !< divide the harmonic values by this number, for reducing amplitude of imported mode structures.
-  integer :: proj_collection_period  !< projections collected every proj_collection_period steps - only impletemeted for coupling scheme epf
+  integer :: proj_collection_period  !< projections collected every proj_collection_period steps - only implemented for coupling scheme epf
                                      !< speed-up scheme - eg proj_collection_period=10 then projections collected every 10th particle step
   ! -----------------------------------------------
   ! --- Structures for particle valves 
