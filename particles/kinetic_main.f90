@@ -113,8 +113,7 @@ call sim%initialize()
 
 ! Loading the jorek fields
 if (restart) then
-  write(*,*) "DEBUG : proc ", sim%my_id, "mode_divisor", mode_divisor
-  fieldreader = event(read_jorek_fields_interp_linear(basename='jorek', i=-1))
+  fieldreader = event(read_jorek_fields_interp_linear(basename='jorek', i=-1, mode_divisor=mode_divisor))
   call with(sim, fieldreader)
 else
   if (sim%my_id == 0) write(*,*) 'ERROR: using this program without restarting from a jorek field is not possible. Please set restart=.t. in the namelist and provide a jorek_restart.h5 file'

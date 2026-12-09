@@ -264,6 +264,9 @@ module live_data
     if (allocated(dPy_dt)) call tr_deallocate(dPy_dt,"dPy_dt",CAT_UNKNOWN)
     if (nstep .gt. 0) call tr_allocate(dPy_dt,1,index_start+nstep,"dPy_dt",CAT_UNKNOWN)
 
+    if (allocated(xtime_rad_power)) call tr_deallocate(xtime_rad_power,"xtime_rad_power",CAT_UNKNOWN)
+    if (nstep .gt. 0) call tr_allocate(xtime_rad_power,1,index_start+nstep,"xtime_rad_power",CAT_UNKNOWN)
+
     return
   end subroutine allocate_live_data
   
@@ -602,7 +605,7 @@ module live_data
 #if (defined WITH_Neutrals) || (defined WITH_Impurities)
     write(LIVE_DATA_HANDLE,'(A,I5)') '@n_dissipative_terms: ', 6
 #else
-    write(LIVE_DATA_HANDLE,'(A,I5)') '@n_dissipative_terms: ', 4
+    write(LIVE_DATA_HANDLE,'(A,I5)') '@n_dissipative_terms: ', 5
 #endif
     write(LIVE_DATA_HANDLE,'(A)') '@dissipative_terms_xlabel: normalized time'
     write(LIVE_DATA_HANDLE,'(A)') '@dissipative_terms_xlabel_si: time [ms]'
@@ -616,7 +619,7 @@ module live_data
                                                     "Parallel viscosity power"  "Radiated power"  "Ionization power"'
 #else
     write(LIVE_DATA_HANDLE,'(A)') '@dissipative_terms: %"time"         "Ohmic power"   "Frictional heating"   "Perp. viscosity power"  &
-                                                    "Parallel viscosity power" '
+                                                    "Parallel viscosity power" "Radiated power from bg imp"'
 #endif
     write(LIVE_DATA_HANDLE,*)
 
@@ -843,8 +846,11 @@ module live_data
                                                                     xtime_rad_power(index-1), xtime_E_ion_power(index-1)
     endif
 #else
-    write(LIVE_DATA_HANDLE,'(A,5ES17.9)') '@dissipative_terms: ', xtime(index), ohmic_tot_t(index), friction_dissip_tot_t(index), &
-                                                                  visco_dissip_tot_t(index),        viscopar_dissip_tot_t(index)
+    if (index>1) then
+      write(LIVE_DATA_HANDLE,'(A,6ES17.9)') '@dissipative_terms: ', xtime(index-1), ohmic_tot_t(index-1), friction_dissip_tot_t(index-1), &
+                                                                    visco_dissip_tot_t(index-1), viscopar_dissip_tot_t(index-1),          &
+                                                                    xtime_rad_power(index-1)
+    endif
 #endif
 
     write(LIVE_DATA_HANDLE,'(A,5ES17.9)') '@mag_energy_src: ', xtime(index), mag_ener_src_tot(index)
@@ -868,6 +874,8 @@ module live_data
 #if (defined WITH_Neutrals) || (defined WITH_Impurities)
       !> note the radiative cooling power is used below for energy conservation, rather than the radiative power
      sum_fluxes_dissip = sum_fluxes_dissip + xtime_rad_cooling_power(index-1) + xtime_E_ion_power(index-1)
+#else
+     sum_fluxes_dissip = sum_fluxes_dissip + xtime_rad_power(index-1)
 #endif
 
      sum_mag_energy_terms = -ohmic_tot_t(index-1) + flux_poynting_t(index-1) + Magwork_tot_t(index-1) + mag_ener_src_tot(index-1) 
