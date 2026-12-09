@@ -97,9 +97,9 @@ subroutine read_num_profiles(my_id)
       ! --- New integrator - stores G = 2 * int(FF' dpsi_n) rather than sqrt(G)
       if (Fprofile_new_integrator) then
         call integrate_ffprime()
-        !> First deriv of G is exactly 2 * FF'(psi_n)
+        !> First deriv of G is exactly -2 * FF'(psi_n)
         do i = 1, num_ffprime_len
-          intg_ffprime_y1(i) = 2*num_ffprime_y0(i)
+          intg_ffprime_y1(i) = -2*num_ffprime_y0(i)
         enddo
         !> Use DerivProf for higher derivs
         call derivProf(num_ffprime_x, intg_ffprime_y1, num_ffprime_len, intg_ffprime_y2)
