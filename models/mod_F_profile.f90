@@ -37,6 +37,7 @@ subroutine F_profile(xpoint2,xcase2,Z,Z_xpoint,psi,psi_axis,psi_bnd,&
   integer :: left, right, mid
   real*8  :: Fmid, dFmid, d2Fmid, d3Fmid
   real*8  :: aux1, aux2
+  real*8  :: psi_c, F_squared
 
   ! --- Jorek uses -FF' as a convention, so we need to reverse the profile before integrating
   real*8  :: myFF_0, myFF_1, myFF_coef(8)
@@ -142,73 +143,108 @@ subroutine F_profile(xpoint2,xcase2,Z,Z_xpoint,psi,psi_axis,psi_bnd,&
 
   ! --- use numerical representation.
   else
-  
-    ! --- Interpolate profile and derivatives to position psi_n by bisections.
-    left  = 1
-    right = num_Fprofile_len
-    do
-      if ( right == left + 1 ) exit
-      mid = (left + right) / 2
-      if ( num_Fprofile_x(mid) >= psi_n ) then
-        right = mid
-      else
-        left = mid
-      end if
-    end do
-    aux1 = (psi_n - num_Fprofile_x(left)) / (num_Fprofile_x(right) - num_Fprofile_x(left))
-    aux2 = (1. - aux1)
-    Fmid   = num_Fprofile_y0(left) * aux2 + num_Fprofile_y0(right) * aux1
-    dFmid  = num_Fprofile_y1(left) * aux2 + num_Fprofile_y1(right) * aux1
-    d2Fmid = num_Fprofile_y2(left) * aux2 + num_Fprofile_y2(right) * aux1
-    d3Fmid = num_Fprofile_y3(left) * aux2 + num_Fprofile_y3(right) * aux1
-    
-    ! --- When using numerical F-profile, no need to denormalise
-    if (num_Fprofile) then
-      prof0        = Fmid
-      dprof0_dpsi  = dFmid
-      dprof0_dpsi2 = d2Fmid
-      dprof0_dpsi3 = d3Fmid
 
+    ! --- New integrator: stored G = 2 * int_psi_n^edge FF' dpsi_n  on the grid intg_ffprime_x
+    ! --- G = (1/dp)(F^2 - F0^2),   dp = psi_bnd - psi_ax,   F0 = F at the edge of the profile
+    ! --- intg_ffprime_yX are G and its derivatives in psi_n, so:
+    !              Fmid = (1/dp) * ( F^2 - F0^2   )
+    !             dFmid =   2    * ( FF'          )
+    !            d2Fmid =  2dp   * ((F')^2 + FF'' )
+    !            d3Fmid = 2dp^2  * (3F'F'' + FF''')
+    if (Fprofile_new_integrator) then
 
-    ! --- Get F from integrated ffprime profile (2 integrators)
+      ! --- Clamp to the grid before the bisection (no extrapolation). Beyond the last point G = 0, ie. F = F0
+      psi_c = min( max( psi_n, intg_ffprime_x(1) ), intg_ffprime_x(intg_ffprime_len) )
+
+      ! --- Interpolate G and derivatives to position psi_c by bisections.
+      left  = 1
+      right = intg_ffprime_len
+      do
+        if ( right == left + 1 ) exit
+        mid = (left + right) / 2
+        if ( intg_ffprime_x(mid) >= psi_c ) then
+          right = mid
+        else
+          left = mid
+        end if
+      end do
+      aux1 = (psi_c - intg_ffprime_x(left)) / (intg_ffprime_x(right) - intg_ffprime_x(left))
+      aux2 = (1.d0 - aux1)
+      Fmid   = intg_ffprime_y0(left) * aux2 + intg_ffprime_y0(right) * aux1
+      dFmid  = intg_ffprime_y1(left) * aux2 + intg_ffprime_y1(right) * aux1
+      d2Fmid = intg_ffprime_y2(left) * aux2 + intg_ffprime_y2(right) * aux1
+      d3Fmid = intg_ffprime_y3(left) * aux2 + intg_ffprime_y3(right) * aux1
+
+      ! --- F^2 must be positive: otherwise the FF' profile is not physical for this F0 and psi_bnd - psi_axis
+      F_squared = F0**2 + delta_psi*Fmid
+      if (F_squared .le. 0.d0) then
+        write(*,*) 'F_profile ERROR: F^2 <= 0 from the integrated FF'' profile'
+        write(*,*) '  psi_n, F0, psi_bnd - psi_axis, F^2 :', psi_n, F0, delta_psi, F_squared
+        write(*,*) '  The FF'' profile is not compatible with F0 for this equilibrium. Aborting...'
+        stop
+      endif
+
+      ! --- Compute with F > 0 (sign flip later if required)
+      prof0        = sqrt(F_squared)
+      dprof0_dpsi  =  dFmid / (2.d0*prof0)
+      dprof0_dpsi2 = (d2Fmid/(2.d0*delta_psi   ) - dprof0_dpsi**2                ) / prof0
+      dprof0_dpsi3 = (d3Fmid/(2.d0*delta_psi**2) - 3.d0*dprof0_dpsi*dprof0_dpsi2) / prof0
+
+    ! --- Legacy integrator (or numerical F-profile)
     else
-      ! --- New integrator
-      ! --- Stored G = 2 * int(FF' dpsi_n), rather than sqrt(G) in the legacy
-      ! --- G = (1/dp)(F^2 - F0^2),   dp = psi_bnd - psi_ax,   F0 - F at the boundary!
-      ! --- intg_ffprime_yX are derivs of F in psi_n, we have :
-      !              Fmid = (1/dp) * ( F^2 - F0^2   )
-      !             dFmid =   2    * ( FF'          )
-      !            d2Fmid =  2dp   * ((F')^2 + FF'' )
-      !            d3Fmid = 2dp^2  * (3F'F'' + FF''')
-      if (Fprofile_new_integrator) then
-        prof0        = (delta_psi*Fmid + F0**2)**(0.5d0)
-        dprof0_dpsi  =  dFmid / (2*prof0)
-        dprof0_dpsi2 = (d2Fmid/(2*delta_psi   ) - (dprof0_dpsi)**2          ) / prof0
-        dprof0_dpsi3 = (d3Fmid/(2*delta_psi**2) - 3*dprof0_dpsi*dprof0_dpsi2) / prof0
-
-      ! --- Legacy integrator
+  
+      ! --- Interpolate profile and derivatives to position psi_n by bisections.
+      left  = 1
+      right = num_Fprofile_len
+      do
+        if ( right == left + 1 ) exit
+        mid = (left + right) / 2
+        if ( num_Fprofile_x(mid) >= psi_n ) then
+          right = mid
+        else
+          left = mid
+        end if
+      end do
+      aux1 = (psi_n - num_Fprofile_x(left)) / (num_Fprofile_x(right) - num_Fprofile_x(left))
+      aux2 = (1. - aux1)
+      Fmid   = num_Fprofile_y0(left) * aux2 + num_Fprofile_y0(right) * aux1
+      dFmid  = num_Fprofile_y1(left) * aux2 + num_Fprofile_y1(right) * aux1
+      d2Fmid = num_Fprofile_y2(left) * aux2 + num_Fprofile_y2(right) * aux1
+      d3Fmid = num_Fprofile_y3(left) * aux2 + num_Fprofile_y3(right) * aux1
+    
+      ! --- When using numerical F-profile, no need to denormalise
+      if (num_Fprofile) then
+        prof0        = Fmid
+        dprof0_dpsi  = dFmid
+        dprof0_dpsi2 = d2Fmid
+        dprof0_dpsi3 = d3Fmid
       ! --- It's not F' that we integrate in the routine "integrate_F_profile"
       ! --- It's (F^2)', and therefore the denormalisation is not just a matter of a factor delta_psi
       else
-        if (F0 .lt. 0.d0) Fmid   = - Fmid
-        if (F0 .lt. 0.d0) dFmid  = - dFmid
+        if (F0 .lt. 0.d0) Fmid   = - Fmid  
+        if (F0 .lt. 0.d0) dFmid  = - dFmid 
         if (F0 .lt. 0.d0) d2Fmid = - d2Fmid
         if (F0 .lt. 0.d0) d3Fmid = - d3Fmid
         prof0        = + ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(+0.5)
         dprof0_dpsi  = + ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-0.5) * (Fmid * dFmid)
         dprof0_dpsi2 = - ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-1.5) * (Fmid * dFmid)**2 &
-                      + ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-0.5) * (dFmid**2 + Fmid * d2Fmid) / delta_psi
+                       + ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-0.5) * (dFmid**2 + Fmid * d2Fmid) / delta_psi
         dprof0_dpsi3 = + 3 * ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-2.5) * (Fmid * dFmid)**3 &
-                      - ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-1.5) * ( (2 * d2Fmid * dFmid * Fmid**2) + 2 * (dFmid**3 * Fmid)) / delta_psi &
-                      - ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-1.5) * ((dFmid**3) * Fmid + d2Fmid * dFmid * Fmid**2) / delta_psi &
-                      + ( delta_psi * (Fmid**2 - F0**2) + F0**2 ) ** (-0.5) * ( (3 * dFmid * d2Fmid) + (Fmid * d3Fmid) ) / (delta_psi)**2
+                       - ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-1.5) * ( (2 * d2Fmid * dFmid * Fmid**2) + 2 * (dFmid**3 * Fmid)) / delta_psi &
+                       - ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-1.5) * ((dFmid**3) * Fmid + d2Fmid * dFmid * Fmid**2) / delta_psi &
+                       + ( delta_psi * (Fmid**2 - F0**2) + F0**2 ) ** (-0.5) * ( (3 * dFmid * d2Fmid) + (Fmid * d3Fmid) ) / (delta_psi)**2
       endif
-      if (F0 .lt. 0.d0) prof0        = - prof0
-      if (F0 .lt. 0.d0) dprof0_dpsi  = - dprof0_dpsi 
-      if (F0 .lt. 0.d0) dprof0_dpsi2 = - dprof0_dpsi2
-      if (F0 .lt. 0.d0) dprof0_dpsi3 = - dprof0_dpsi3
     endif
-    
+
+    ! --- Both the new and legacy integrator give positive F (due to sqrt)
+    ! --- We thus change sign of F if F0<0 (not true for reading f directly from file)
+    if (F0 .lt. 0.d0 .and. .not. num_Fprofile) then
+      prof0        = - prof0
+      dprof0_dpsi  = - dprof0_dpsi
+      dprof0_dpsi2 = - dprof0_dpsi2
+      dprof0_dpsi3 = - dprof0_dpsi3
+    endif
+
   endif ! end of numerical profile
 
 
