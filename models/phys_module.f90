@@ -826,11 +826,14 @@ module phys_module
   real*8, allocatable :: num_ffprime_y2(:) !< Second derivatives of FFprime profile (\f$ d^2FF'/d\Psi_N^2 \f$)
 
   !> @name New FFprime integrator - store G = 2*int(FF' dpsi_N) rather than sqrt(G), only model710 atm
-  logical             :: Fprofile_new_integrator  !< Flag for whether to use this or legacy integrator, ie store sqrt(G)
-  real*8, allocatable :: intg_ffprime_y0(:)       !< INTERNAL integrated ffprime profile
-  real*8, allocatable :: intg_ffprime_y1(:)       !< INTERNAL integrated ffprime profile (1st deriv)
-  real*8, allocatable :: intg_ffprime_y2(:)       !< INTERNAL integrated ffprime profile (2nd deriv)
-  real*8, allocatable :: intg_ffprime_y3(:)       !< INTERNAL integrated ffprime profile (3rd deriv)
+  logical             :: Fprofile_new_integrator       !< Flag for whether to use this or legacy integrator, ie store sqrt(G)
+  integer, parameter  :: n_intg_ffprime_analytic = 301 !< INTERNAL number of psi_n points the analytic FF' is sampled on
+  integer             :: intg_ffprime_len              !< INTERNAL number of points of integrated ffprime profile
+  real*8, allocatable :: intg_ffprime_x(:)             !< INTERNAL psi_n grid of integrated ffprime profile
+  real*8, allocatable :: intg_ffprime_y0(:)            !< INTERNAL integrated ffprime profile
+  real*8, allocatable :: intg_ffprime_y1(:)            !< INTERNAL integrated ffprime profile (1st deriv)
+  real*8, allocatable :: intg_ffprime_y2(:)            !< INTERNAL integrated ffprime profile (2nd deriv)
+  real*8, allocatable :: intg_ffprime_y3(:)            !< INTERNAL integrated ffprime profile (3rd deriv)
 
   !> --- Numerical input profiles for neoclassical coefficients
   logical             :: NEO              !< If .true. neoclassical effects are considered, (see [[neo|here]])

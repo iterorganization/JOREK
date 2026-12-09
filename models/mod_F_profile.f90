@@ -520,36 +520,116 @@ end subroutine integrate_F_profile
 
 
 
+! --- Builds the integrated FF' profile G for the new integrator, on its own psi_n grid (intg_ffprime_x):
+! ---   numerical FF' : the grid of the ffprime file
+! ---   analytic FF'  : n_intg_ffprime_analytic points on [0, psi_edge], sampled with FFprime (as legacy integrator)
+! --- Fills intg_ffprime_len, intg_ffprime_x and intg_ffprime_y0..y3 (G and its derivatives in psi_n)
+subroutine build_intg_ffprime()
+
+  use phys_module, only: xpoint, FF_1, FF_coef, num_ffprime, num_ffprime_len, num_ffprime_x, num_ffprime_y0
+  use phys_module, only: n_intg_ffprime_analytic, intg_ffprime_len, intg_ffprime_x
+  use phys_module, only: intg_ffprime_y0, intg_ffprime_y1, intg_ffprime_y2, intg_ffprime_y3
+  use tr_module,   only: tr_allocate, CAT_GRID
+  use profiles,    only: derivProf
+
+  implicit none
+
+  !> internal vars
+  integer             :: i
+  real*8, allocatable :: ffp_full(:)
+  real*8              :: psi_edge, d1, d2, d_unused(3)
+
+  ! --- Size of the integrated profile: file grid, or fixed fine grid for the analytic profile
+  if (num_ffprime) then
+    intg_ffprime_len = num_ffprime_len
+  else
+    intg_ffprime_len = n_intg_ffprime_analytic
+  endif
+  if ( allocated(intg_ffprime_x ) ) deallocate( intg_ffprime_x  )
+  if ( allocated(intg_ffprime_y0) ) deallocate( intg_ffprime_y0 )
+  if ( allocated(intg_ffprime_y1) ) deallocate( intg_ffprime_y1 )
+  if ( allocated(intg_ffprime_y2) ) deallocate( intg_ffprime_y2 )
+  if ( allocated(intg_ffprime_y3) ) deallocate( intg_ffprime_y3 )
+  call tr_allocate(intg_ffprime_x ,1,intg_ffprime_len,"intg_ffprime_x" ,CAT_GRID)
+  call tr_allocate(intg_ffprime_y0,1,intg_ffprime_len,"intg_ffprime_y0",CAT_GRID)
+  call tr_allocate(intg_ffprime_y1,1,intg_ffprime_len,"intg_ffprime_y1",CAT_GRID)
+  call tr_allocate(intg_ffprime_y2,1,intg_ffprime_len,"intg_ffprime_y2",CAT_GRID)
+  call tr_allocate(intg_ffprime_y3,1,intg_ffprime_len,"intg_ffprime_y3",CAT_GRID)
+  allocate(ffp_full(intg_ffprime_len))
+
+  ! --- Numerical FF' from file. num_ffprime_y0 had FF_1 subtracted on reading: add it back
+  if (num_ffprime) then
+    intg_ffprime_x = num_ffprime_x
+    ffp_full       = num_ffprime_y0 + FF_1
+    call integrate_ffprime(intg_ffprime_x, ffp_full, intg_ffprime_len)
+    !> First deriv of G is exactly -2 * FF'(psi_n), use derivProf for higher derivs
+    intg_ffprime_y1 = -2.d0 * ffp_full
+    call derivProf(intg_ffprime_x, intg_ffprime_y1, intg_ffprime_len, intg_ffprime_y2)
+    call derivProf(intg_ffprime_x, intg_ffprime_y2, intg_ffprime_len, intg_ffprime_y3)
+
+  ! --- Analytic FF': same requirement on FF_coef(9) as the legacy integrator
+  else
+    if (FF_coef(9) .ne. 1.d0) then
+      write(*,*)'Full-MHD: the FF'' integrator with an analytic FF'' needs a denormalised'
+      write(*,*)'          edge perturbation, ie. FF_coef(9) = 1.d0 and'
+      write(*,*)'          FF_coef(6) = FF_coef(6) / (psi_bnd-psi_axis). Aborting...'
+      stop
+    endif
+    ! --- Sample to where FF' has vanished, F = F0 beyond this point (as legacy integrator)
+    psi_edge = 1.d0
+    if (xpoint) psi_edge = max(1.d0, FF_coef(5) + 2.d0*FF_coef(4))
+    ! --- FFprime with psi_axis = 0, psi_bnd = 1: d/dpsi = d/dpsi_n. Returns full FF' (FF_1 included)
+    do i = 1, intg_ffprime_len
+      intg_ffprime_x(i) = psi_edge * dble(i-1) / dble(intg_ffprime_len-1)
+      call FFprime(.false., 0, 0.d0, [0.d0, 0.d0], intg_ffprime_x(i), 0.d0, 1.d0, &
+                   ffp_full(i), d1, d_unused(1), d2, d_unused(2), d_unused(3), .false.)
+      !> Exact derivatives of G = 2 int_psi_n^edge FF' : G' = -2 FF', G'' = -2 FF'', G''' = -2 FF'''
+      intg_ffprime_y1(i) = -2.d0 * ffp_full(i)
+      intg_ffprime_y2(i) = -2.d0 * d1
+      intg_ffprime_y3(i) = -2.d0 * d2
+    enddo
+    call integrate_ffprime(intg_ffprime_x, ffp_full, intg_ffprime_len)
+  endif
+  deallocate(ffp_full)
+
+endsubroutine build_intg_ffprime
+
+
+
 ! --- Newer ffprime integrator
 ! --- This method integrates G = 2 * int(FF' dpsi_n) = 1/dpsi (F^2(1) - F^2(psi))
 ! --- problem is dpsi = psi_bnd - psi_ax is not known before GS solve is finished
 ! --- Solution here is to store G directly, then apply dpsi normalisation in the F_profile routine.
 ! --- Previously sqrt(G) was stored, but without the correct dpsi normalisation applied one may have G<0 and therefore internal prof is NaN.
 ! --- G<0 can be physical, so this way we have a more general algorithm that avoids internally stored NaNs
-! --- Also note this integrates FFprime on the same grid its defined with, either from the file or SAMPLED N TIMES FOR ANALYTIC PROF
-subroutine integrate_ffprime()
+! --- Integrates the profile on the grid it is given on: the ffprime file grid, or the analytic profile sampled
+! --- on a fine grid (see build_intg_ffprime). G is anchored to zero at the last grid point, ie. F = F0 there.
+! ---   x(n) : psi_n grid (increasing)
+! ---   y(n) : FULL FF' profile (JOREK sign convention, FF_1 included)
+! ---   G    : stored in intg_ffprime_y0(1:n)
+subroutine integrate_ffprime(x, y, n)
 
-  use phys_module, only: xpoint, F0, FF_0, FF_1, FF_coef
-  use phys_module, only: num_ffprime, num_ffprime_len, num_ffprime_x, num_ffprime_y0
   use phys_module, only: intg_ffprime_y0
+
+  implicit none
+  !> i/o vars
+  integer, intent(in) :: n
+  real*8,  intent(in) :: x(n), y(n)
 
   !> internal vars
   integer :: i
   real*8  :: integrand, dpsi_n
 
   !> initialise integral
-  intg_ffprime_y0(num_ffprime_len) = 0.d0
-  integrand                        = 0.d0
-  dpsi_n                           = 0.d0
+  intg_ffprime_y0(n) = 0.d0
 
-  !> Loop over psi_n backwards (from 1 to 0)
-  do i = num_ffprime_len - 1, 1, -1
+  !> Loop over psi_n backwards (from the edge to the axis)
+  do i = n - 1, 1, -1
 
     !> integrate using trapezium rule. (note neg integrand by JOREK's negating ffprime convention)
     !> ignore factor of 1/2. G = 2 * int(ff' dpsi_n)
-    !> num_ffprime_y0 has FF_1 subtracted (read_num_profiles), add it back to integrate the full FF'
-    integrand = -(num_ffprime_y0(i+1) + num_ffprime_y0(i) + 2.d0*FF_1)
-    dpsi_n    =   num_ffprime_x(i+1)  - num_ffprime_x(i)
+    integrand = -(y(i+1) + y(i))
+    dpsi_n    =   x(i+1) - x(i)
 
     intg_ffprime_y0(i) = intg_ffprime_y0(i+1) - integrand*dpsi_n
   enddo
