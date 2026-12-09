@@ -318,10 +318,6 @@ subroutine F_profile(xpoint2,xcase2,Z,Z_xpoint,psi,psi_axis,psi_bnd,&
      dFF_dpsi_dz   = dFF_dpsi_dz   * current_FB_fact
   
   end if
-
-  ! --- Normally not needed since we don't allow FF_1 with model710
-  FFprime_prof = FFprime_prof + FF_1
-
   return
 end subroutine F_profile
 
