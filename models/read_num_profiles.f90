@@ -104,11 +104,10 @@ subroutine read_num_profiles(my_id)
         call tr_allocate(intg_ffprime_y1,1,n_Fprofile_internal,"intg_ffprime_y1",CAT_GRID)
         call tr_allocate(intg_ffprime_y2,1,n_Fprofile_internal,"intg_ffprime_y2",CAT_GRID)
         call tr_allocate(intg_ffprime_y3,1,n_Fprofile_internal,"intg_ffprime_y3",CAT_GRID)
-        num_ffprime_y0 = num_ffprime_y0 + FF_1 !< This was minused of earlier, but is needed for the new integrator
         call integrate_ffprime()
         !> First deriv of G is exactly -2 * FF'(psi_n)
         do i = 1, num_ffprime_len
-          intg_ffprime_y1(i) = -2.d0*num_ffprime_y0(i)
+          intg_ffprime_y1(i) = -2.d0*(num_ffprime_y0(i) + FF_1)   ! full FF', FF_1 was subtracted on reading
         enddo
         !> Use DerivProf for higher derivs
         call derivProf(num_ffprime_x, intg_ffprime_y1, num_ffprime_len, intg_ffprime_y2)

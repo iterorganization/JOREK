@@ -318,6 +318,11 @@ subroutine F_profile(xpoint2,xcase2,Z,Z_xpoint,psi,psi_axis,psi_bnd,&
      dFF_dpsi_dz   = dFF_dpsi_dz   * current_FB_fact
   
   end if
+
+  ! --- Legacy integrator only. The new integrator integrates the
+  ! --- full FF' (including FF_1), so FF' = F*F' already and nothing must be added.
+  if (.not. Fprofile_new_integrator) FFprime_prof = FFprime_prof + FF_1
+
   return
 end subroutine F_profile
 
@@ -542,7 +547,8 @@ subroutine integrate_ffprime()
 
     !> integrate using trapezium rule. (note neg integrand by JOREK's negating ffprime convention)
     !> ignore factor of 1/2. G = 2 * int(ff' dpsi_n)
-    integrand = -(num_ffprime_y0(i+1) + num_ffprime_y0(i))
+    !> num_ffprime_y0 has FF_1 subtracted (read_num_profiles), add it back to integrate the full FF'
+    integrand = -(num_ffprime_y0(i+1) + num_ffprime_y0(i) + 2.d0*FF_1)
     dpsi_n    =   num_ffprime_x(i+1)  - num_ffprime_x(i)
 
     intg_ffprime_y0(i) = intg_ffprime_y0(i+1) - integrand*dpsi_n

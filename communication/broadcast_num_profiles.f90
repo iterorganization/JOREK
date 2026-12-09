@@ -111,6 +111,8 @@ if ( num_Te ) then
 end if
 
 #ifdef fullmhd
+! --- Legacy integrator only: num_Fprofile_* are not set when Fprofile_new_integrator = .true.
+if ( .not. Fprofile_new_integrator ) then
   call MPI_BCAST(num_Fprofile_len,1,MPI_INTEGER,0,MPI_COMM_WORLD,ierr)
   if ( my_id /= 0 ) then
      if ( allocated(num_Fprofile_x ) ) deallocate( num_Fprofile_x  )
@@ -129,6 +131,7 @@ end if
   call MPI_BCAST(num_Fprofile_y1,num_Fprofile_len,MPI_DOUBLE_PRECISION,0,MPI_COMM_WORLD,ierr)
   call MPI_BCAST(num_Fprofile_y2,num_Fprofile_len,MPI_DOUBLE_PRECISION,0,MPI_COMM_WORLD,ierr)
   call MPI_BCAST(num_Fprofile_y3,num_Fprofile_len,MPI_DOUBLE_PRECISION,0,MPI_COMM_WORLD,ierr)
+end if
 #endif
 
 if ( num_Phi ) then
