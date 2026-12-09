@@ -825,6 +825,9 @@ module phys_module
   real*8, allocatable :: num_ffprime_y1(:) !< First derivatives of FFprime profile (\f$ dFF'/d\Psi_N \f$)
   real*8, allocatable :: num_ffprime_y2(:) !< Second derivatives of FFprime profile (\f$ d^2FF'/d\Psi_N^2 \f$)
 
+  !> @name Flag for new FFprime integrator - store G = 2*int(FF' dpsi_N) rather than sqrt(G)
+  logical             :: Fprofile_new_integrator
+
   !> --- Numerical input profiles for neoclassical coefficients
   logical             :: NEO              !< If .true. neoclassical effects are considered, (see [[neo|here]])
   character(len=512)  :: neo_file         !< ASCII file the aki and amu profiles is read from.
