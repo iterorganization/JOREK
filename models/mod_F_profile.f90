@@ -308,7 +308,7 @@ end subroutine F_profile
 
 
 
-
+! --- LEGACY. Newer method in subroutine integrate_ffprime()
 ! --- This routine integrates the FFprime numerically.
 subroutine integrate_F_profile()
 
@@ -496,6 +496,42 @@ subroutine integrate_F_profile()
   return
   
 end subroutine integrate_F_profile
+
+
+
+! --- Newer ffprime integrator
+! --- This method integrates G = 2 * int(FF' dpsi_n) = 1/dpsi (F^2(1) - F^2(psi))
+! --- problem is dpsi = psi_bnd - psi_ax is not known before GS solve is finished
+! --- Solution here is to store G directly, then apply dpsi normalisation in the F_profile routine.
+! --- Previously sqrt(G) was stored, but without the correct dpsi normalisation applied one may have G<0 and therefore internal prof is NaN.
+! --- G<0 can be physical, so this way we have a more general algorithm that avoids internally stored NaNs
+! --- Also note this integrates FFprime on the same grid its defined with, either from the file or SAMPLED N TIMES FOR ANALYTIC PROF
+subroutine integrate_ffprime()
+
+  use phys_module, only: xpoint, F0, FF_0, FF_1, FF_coef
+  use phys_module, only: num_ffprime, num_ffprime_len, num_ffprime_x, num_ffprime_y0
+  use phys_module, only: intg_ffprime_y0
+
+  !> internal vars
+  integer :: i
+  real*8  :: integrand, dpsi_n
+
+  !> initialise integral
+  intg_ffprime_y0(num_ffprime_len) = 0.d0
+  integrand                        = 0.d0
+  dpsi_n                           = 0.d0
+
+  !> Loop over psi_n backwards (from 1 to 0)
+  do i = num_ffprime_len - 1, 1, -1
+
+    !> integrate using trapezium rule. (note neg integrand by JOREK's negating ffprime convention)
+    !> ignore factor of 1/2. G = 2 * int(ff' dpsi_n)
+    integrand = -(num_ffprime_y0(i+1) + num_ffprime_y0(i))
+    dpsi_n    =   num_ffprime_x(i+1)  - num_ffprime_x(i)
+
+    intg_ffprime_y0(i) = intg_ffprime_y0(i+1) - integrand*dpsi_n
+  enddo
+endsubroutine integrate_ffprime
 
 
 
