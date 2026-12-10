@@ -37,7 +37,7 @@ subroutine F_profile(xpoint2,xcase2,Z,Z_xpoint,psi,psi_axis,psi_bnd,&
   integer :: left, right, mid
   real*8  :: Fmid, dFmid, d2Fmid, d3Fmid
   real*8  :: aux1, aux2
-  real*8  :: psi_c, F_squared
+  real*8  :: psi_c, F_squared, c_FB
 
   ! --- Jorek uses -FF' as a convention, so we need to reverse the profile before integrating
   real*8  :: myFF_0, myFF_1, myFF_coef(8)
@@ -175,20 +175,28 @@ subroutine F_profile(xpoint2,xcase2,Z,Z_xpoint,psi,psi_axis,psi_bnd,&
       d2Fmid = intg_ffprime_y2(left) * aux2 + intg_ffprime_y2(right) * aux1
       d3Fmid = intg_ffprime_y3(left) * aux2 + intg_ffprime_y3(right) * aux1
 
+      ! --- Free-boundary current feedback: FF' is scaled by current_FB_fact (c_FB). G is linear in FF', and was
+      ! --- built at start-up from the unscaled profile, so scale G here: F^2 = F0^2 + c*dp*G. This keeps
+      ! --- F and FF' consistent (FF' = F*F' = c*G'/2), so the FF' scaling below is skipped on this path.
+      ! ---   numerical FF' : same condition as FFprime and the legacy path
+      ! ---   analytic FF'  : FF_0, FF_1 are themselves scaled by c (equilibrium.f90 and import_restart)
+      c_FB = current_FB_fact
+      if (num_ffprime .and. .not. freeboundary_equil) c_FB = 1.d0
+
       ! --- F^2 must be positive: otherwise the FF' profile is not physical for this F0 and psi_bnd - psi_axis
-      F_squared = F0**2 + delta_psi*Fmid
+      F_squared = F0**2 + c_FB*delta_psi*Fmid
       if (F_squared .le. 0.d0) then
         write(*,*) 'F_profile ERROR: F^2 <= 0 from the integrated FF'' profile'
-        write(*,*) '  psi_n, F0, psi_bnd - psi_axis, F^2 :', psi_n, F0, delta_psi, F_squared
+        write(*,*) '  psi_n, F0, psi_bnd - psi_axis, current_FB_fact, F^2 :', psi_n, F0, delta_psi, c_FB, F_squared
         write(*,*) '  The FF'' profile is not compatible with F0 for this equilibrium. Aborting...'
         stop
       endif
 
       ! --- Compute with F > 0 (sign flip later if required)
       prof0        = sqrt(F_squared)
-      dprof0_dpsi  =  dFmid / (2.d0*prof0)
-      dprof0_dpsi2 = (d2Fmid/(2.d0*delta_psi   ) - dprof0_dpsi**2                ) / prof0
-      dprof0_dpsi3 = (d3Fmid/(2.d0*delta_psi**2) - 3.d0*dprof0_dpsi*dprof0_dpsi2) / prof0
+      dprof0_dpsi  =  c_FB*dFmid / (2.d0*prof0)
+      dprof0_dpsi2 = (c_FB*d2Fmid/(2.d0*delta_psi   ) - dprof0_dpsi**2                ) / prof0
+      dprof0_dpsi3 = (c_FB*d3Fmid/(2.d0*delta_psi**2) - 3.d0*dprof0_dpsi*dprof0_dpsi2) / prof0
 
     ! --- Legacy integrator (or numerical F-profile)
     else
@@ -344,8 +352,10 @@ subroutine F_profile(xpoint2,xcase2,Z,Z_xpoint,psi,psi_axis,psi_bnd,&
 
   endif
 
-  if (freeboundary_equil .and. num_ffprime) then            !if the ffprime profile is given in a file and freeboundary equilibrium is on,
-                                                           !the full profile is multiplied by a factor in order to iterate to a given current   
+  ! --- Legacy integrator only: the new integrator already applies current_FB_fact to F (and hence FF') above
+  if (freeboundary_equil .and. num_ffprime .and. (.not. Fprofile_new_integrator)) then
+     !if the ffprime profile is given in a file and freeboundary equilibrium is on,
+     !the full profile is multiplied by a factor in order to iterate to a given current   
      FFprime_prof  = FFprime_prof  * current_FB_fact
      dFF_dpsi      = dFF_dpsi      * current_FB_fact
      dFF_dpsi2     = dFF_dpsi2     * current_FB_fact
@@ -597,7 +607,7 @@ subroutine build_intg_ffprime()
   if (num_ffprime) then
     intg_ffprime_x = num_ffprime_x
     ffp_full       = num_ffprime_y0 + FF_1
-    call integrate_ffprime(intg_ffprime_x, ffp_full, intg_ffprime_len)
+    call integrate_ffprime(intg_ffprime_x, ffp_full, intg_ffprime_len, intg_ffprime_y0)
     !> First deriv of G is exactly -2 * FF'(psi_n), use derivProf for higher derivs
     intg_ffprime_y1 = -2.d0 * ffp_full
     call derivProf(intg_ffprime_x, intg_ffprime_y1, intg_ffprime_len, intg_ffprime_y2)
@@ -619,12 +629,12 @@ subroutine build_intg_ffprime()
       intg_ffprime_x(i) = psi_edge * dble(i-1) / dble(intg_ffprime_len-1)
       call FFprime(.false., 0, 0.d0, [0.d0, 0.d0], intg_ffprime_x(i), 0.d0, 1.d0, &
                    ffp_full(i), d1, d_unused(1), d2, d_unused(2), d_unused(3), .false.)
-      !> Exact derivatives of G = 2 int_psi_n^edge FF' : G' = -2 FF', G'' = -2 FF'', G''' = -2 FF'''
+      !> Exact derivatives of G = 2 int_psi_n^edge FF' : G' = -2 FF', G'' = -2 (FF')', G''' = -2 (FF')''
       intg_ffprime_y1(i) = -2.d0 * ffp_full(i)
       intg_ffprime_y2(i) = -2.d0 * d1
       intg_ffprime_y3(i) = -2.d0 * d2
     enddo
-    call integrate_ffprime(intg_ffprime_x, ffp_full, intg_ffprime_len)
+    call integrate_ffprime(intg_ffprime_x, ffp_full, intg_ffprime_len, intg_ffprime_y0)
   endif
   deallocate(ffp_full)
 
@@ -642,32 +652,22 @@ endsubroutine build_intg_ffprime
 ! --- on a fine grid (see build_intg_ffprime). G is anchored to zero at the last grid point, ie. F = F0 there.
 ! ---   x(n) : psi_n grid (increasing)
 ! ---   y(n) : FULL FF' profile (JOREK sign convention, FF_1 included)
-! ---   G    : stored in intg_ffprime_y0(1:n)
-subroutine integrate_ffprime(x, y, n)
-
-  use phys_module, only: intg_ffprime_y0
+! ---   G(n) : output, G = 2 * int_x^x(n) FF' dpsi_n  (eg. intg_ffprime_y0)
+subroutine integrate_ffprime(x, y, n, G)
 
   implicit none
   !> i/o vars
-  integer, intent(in) :: n
-  real*8,  intent(in) :: x(n), y(n)
+  integer, intent(in)  :: n
+  real*8,  intent(in)  :: x(n), y(n)
+  real*8,  intent(out) :: G(n)
 
   !> internal vars
   integer :: i
-  real*8  :: integrand, dpsi_n
 
-  !> initialise integral
-  intg_ffprime_y0(n) = 0.d0
-
-  !> Loop over psi_n backwards (from the edge to the axis)
+  !> Anchor at the edge, then trapezium rule backwards to the axis (factor 1/2 absorbed: G = 2 * int)
+  G(n) = 0.d0
   do i = n - 1, 1, -1
-
-    !> integrate using trapezium rule. (note neg integrand by JOREK's negating ffprime convention)
-    !> ignore factor of 1/2. G = 2 * int(ff' dpsi_n)
-    integrand = -(y(i+1) + y(i))
-    dpsi_n    =   x(i+1) - x(i)
-
-    intg_ffprime_y0(i) = intg_ffprime_y0(i+1) - integrand*dpsi_n
+    G(i) = G(i+1) + (y(i+1) + y(i)) * (x(i+1) - x(i))
   enddo
 endsubroutine integrate_ffprime
 
