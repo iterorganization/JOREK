@@ -45,6 +45,7 @@ use equil_info
 use mod_output_file_routines, only: write_to_outputfile
 use mod_neutral_density, only: get_neutral_density
 use mod_impurity,        only: init_imp_adas
+use mod_nml_history,     only: nml_history_update_file
 
 use phys_module, only: index_now
 use phys_module, only: tstep,tstep_n,restart_particles, restart, t_start, nout
@@ -114,6 +115,10 @@ call sim%initialize()
 if (restart) then
   fieldreader = event(read_jorek_fields_interp_linear(basename='jorek', i=-1))
   call with(sim, fieldreader)
+
+  ! --- Record this run in namelist.h5 and start writing the namelist history to the restart files;
+  !     the history of jorek_restart.h5 was taken over while reading it (see mod_nml_history)
+  if (sim%my_id == 0) call nml_history_update_file('namelist.h5')
 else
   if (sim%my_id == 0) write(*,*) 'ERROR: using this program without restarting from a jorek field is not possible. Please set restart=.t. in the namelist and provide a jorek_restart.h5 file'
   stop

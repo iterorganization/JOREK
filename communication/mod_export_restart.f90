@@ -307,6 +307,7 @@ subroutine export_hdf5_restart(node_list,element_list,filename,aux_node_list)
   use hdf5_io_module
   use tr_module
   use mod_parameters
+  use mod_nml_history, only: nml_history_write
 #endif
  
   implicit none
@@ -978,6 +979,9 @@ subroutine export_hdf5_restart(node_list,element_list,filename,aux_node_list)
   
   ! Export restart vacuum 
   call export_HDF5_restart_vacuum(file_id, freeboundary, resistive_wall)
+
+  ! -> Namelist input parameters of this and all earlier run segments (see mod_nml_history)
+  call nml_history_write(file_id)
 
   ! -> close file
   call HDF5_close(file_id)
