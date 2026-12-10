@@ -51,6 +51,15 @@ The scheme then only demands that the *projected* parallel gradient vanishes for
 $\kappa_\parallel \to \infty$. These are fewer conditions, which the finite elements can fulfil without
 flattening $T$ across the field. The perpendicular term $\int \kappa_\perp \nabla v\cdot\nabla T\, dV$ is unchanged.
 
+## When to use it
+
+Both schemes converge to the same solution under grid refinement, with errors of opposite sign: the conforming
+scheme transports too much heat across the field where the poloidal grid does not resolve thin structures
+(island edges, separatrix, resonant surfaces), the hybrid too little. The hybrid is much more accurate when the
+poloidal grid is coarse or not aligned with the field (islands, X-point), and it needs fewer toroidal harmonics;
+on a fine, aligned poloidal grid the conforming scheme converges faster. In either case, check the result under grid
+refinement.
+
 ## What is implemented in model 199
 
 **Spaces.** $T$ uses the usual basis: bicubic Bezier elements in the poloidal plane times toroidal harmonics.
@@ -61,10 +70,8 @@ $$
 \qquad c = (1,\; s,\; t,\; st),
 $$
 
-which gives $4\, n_\text{tor}$ unknowns per element. A bicubic element has four degrees of freedom per node
-and (on a regular grid) one node per element, so the number of conditions on $T$ equals the number of
-temperature unknowns per element. The paper states the rule as "one order lower" for bilinear and biquadratic
-elements, where it gives the same balance.
+which gives $4\, n_\text{tor}$ unknowns per element: as many as the temperature unknowns per element (on a
+regular grid, one node per element with four degrees of freedom).
 
 **Element algebra.** With the element vector $\mathbf{T}$ of temperature coefficients, Eq. (2) reads
 $M \tilde{\mathbf{q}} = G\, \mathbf{T}$ with
@@ -102,14 +109,10 @@ $$
 -\,\Delta t\; K_\parallel \mathbf{T}^n \quad \text{to the right-hand side},
 $$
 
-so the temperature is treated implicitly, exactly as in the conforming scheme. $K_\parallel$ is built from the
-magnetic field of the current time level $n$. Its dependence on $\psi$ is *not* linearised: the hybrid term has
-no $\psi$ column in the matrix (the conforming term has one). The field direction in the parallel conduction
-therefore lags by one time step.
-
-In other words, within a time step heat is conducted along the field lines at the start of the step, not
-along the field lines the step ends with. This only matters where the field changes in time, and gives an
-error proportional to $\Delta t$. In tests with a tearing mode (`tear_circ_199`) and a ballooning mode at
+so the temperature is treated implicitly, as in the conforming scheme. Unlike the conforming term, $K_\parallel$
+has no $\psi$ column in the matrix: it is built from the field at the start of the time step and not updated
+within it. Heat is therefore conducted along the field lines at the start of the step, not along those the step
+ends with. Where the field changes in time this gives an error proportional to $\Delta t$. In tests with a tearing mode (`tear_circ_199`) and a ballooning mode at
 $\beta \approx 3\%$ (`inxflow_303_fft`) it caused no instability and no time step limit, but the ballooning
 growth rate changed by 7 % between $\Delta t = 10$ and $40$ (conforming scheme: less than 0.1 %).
 When the field evolves (growing or rotating modes), check that the result does not change when $\Delta t$ is halved.
@@ -121,22 +124,13 @@ multiplied by zero; with `hybrid_par = .f.` the code path is the previous one.
 
 ## Limitations
 
-- Model 199 only. For `n_tor > 1` the FFT element matrix is required (`n_tor >= n_tor_fft_thresh`, no direct
-  construction of the harmonic matrices); otherwise the code stops with a message.
+- Model 199 only. For `n_tor > 1` the FFT element matrix is required (`n_tor >= n_tor_fft_thresh`);
+  otherwise the code stops with a message.
 - Written for bicubic elements (`n_order = 3`).
 - The toroidal expansion of $\tilde q$ uses the same `n_tor` harmonics as $T$: toroidal harmonics of
   $\mathbf{b}\cdot\nabla T$ beyond these are dropped by the projection.
 - Post-processing diagnostics of the parallel heat flux still use the point-wise
   $\kappa_\parallel\, \mathbf{b}\cdot\nabla T$, not $\tilde q$.
-
-## When to use it
-
-Both schemes converge to the same solution under grid refinement, with errors of opposite sign: the conforming
-scheme transports too much heat across the field where the poloidal grid does not resolve thin structures
-(island edges, separatrix, resonant surfaces), the hybrid too little. The hybrid is much more accurate when the
-poloidal grid is coarse or not aligned with the field (islands, X-point), and it needs fewer toroidal harmonics;
-on a fine, aligned poloidal grid the conforming scheme converges faster. In either case, check the result under grid
-refinement.
 
 ## Test
 
