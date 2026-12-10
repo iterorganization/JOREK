@@ -11,6 +11,7 @@ subroutine F_profile(xpoint2,xcase2,Z,Z_xpoint,psi,psi_axis,psi_bnd,&
   !-----------------------------------------------------------------------
   use phys_module
   use vacuum, only: current_FB_fact
+  use mpi_mod,     only: MPI_COMM_WORLD
 
   implicit none
 
@@ -34,7 +35,7 @@ subroutine F_profile(xpoint2,xcase2,Z,Z_xpoint,psi,psi_axis,psi_bnd,&
   real*8  :: sqrt_term, dsqrt_term_dpsi, dsqrt_term_dpsi2, dsqrt_term_dpsi3
   real*8  :: no_delta_psi
   ! for interpolating numerical profiles
-  integer :: left, right, mid
+  integer :: left, right, mid, ierr
   real*8  :: Fmid, dFmid, d2Fmid, d3Fmid
   real*8  :: aux1, aux2
   real*8  :: psi_c, F_squared, c_FB
@@ -189,7 +190,7 @@ subroutine F_profile(xpoint2,xcase2,Z,Z_xpoint,psi,psi_axis,psi_bnd,&
         write(*,*) 'F_profile ERROR: F^2 <= 0 from the integrated FF'' profile'
         write(*,*) '  psi_n, F0, psi_bnd - psi_axis, current_FB_fact, F^2 :', psi_n, F0, delta_psi, c_FB, F_squared
         write(*,*) '  The FF'' profile is not compatible with F0 for this equilibrium. Aborting...'
-        stop
+        call MPI_ABORT(MPI_COMM_WORLD, 1, ierr)
       endif
 
       ! --- Compute with F > 0 (sign flip later if required)
@@ -380,11 +381,12 @@ end subroutine F_profile
 subroutine integrate_F_profile()
 
   use phys_module, only: xpoint, F0, FF_0, FF_1, FF_coef, n_Fprofile_internal, Fprofile_internal, Fprofile_psi_max, num_ffprime
+  use mpi_mod,     only: MPI_COMM_WORLD
 
   implicit none
   
   ! --- Internal variables
-  integer :: i_prof, j, j_prev, i_step, n_integral, n_integral_max, stay_safe
+  integer :: i_prof, j, j_prev, i_step, n_integral, n_integral_max, stay_safe, ierr
   real*8  :: no_delta_psi, delta_psi
   real*8  :: integral, integrand, dx, step, step_min, step_max, psi
   real*8  :: FFprime_now, FFprime_prev, FFprime_mid
@@ -409,7 +411,7 @@ subroutine integrate_F_profile()
     write(*,*)'                    where psi_axis and psi_bnd have been calculated from'
     write(*,*)'                    the Grad-Shafranov with Reduced-MHD'
     write(*,*)'                    Aborting...'
-    stop
+    call MPI_ABORT(MPI_COMM_WORLD, 1, ierr)
   endif
 
   ! --- The equilibrium psi amplitude
@@ -466,7 +468,7 @@ subroutine integrate_F_profile()
     stay_safe = stay_safe + 1
     if (stay_safe .gt. 10*n_integral_max) then
       write(*,*)'Warning! F-profile integration stuck in infinite loop!'
-      stop
+      call MPI_ABORT(MPI_COMM_WORLD, 1, ierr)
     endif
     
     ! --- New step (we go from 0.0 to ~1.0)
@@ -577,11 +579,12 @@ subroutine build_intg_ffprime()
   use phys_module, only: intg_ffprime_y0, intg_ffprime_y1, intg_ffprime_y2, intg_ffprime_y3
   use tr_module,   only: tr_allocate, CAT_GRID
   use profiles,    only: derivProf
+  use mpi_mod,     only: MPI_COMM_WORLD
 
   implicit none
 
   !> internal vars
-  integer             :: i
+  integer             :: i, ierr
   real*8, allocatable :: ffp_full(:)
   real*8              :: psi_edge, d1, d2, d_unused(3)
 
@@ -619,7 +622,7 @@ subroutine build_intg_ffprime()
       write(*,*)'Full-MHD: the FF'' integrator with an analytic FF'' needs a denormalised'
       write(*,*)'          edge perturbation, ie. FF_coef(9) = 1.d0 and'
       write(*,*)'          FF_coef(6) = FF_coef(6) / (psi_bnd-psi_axis). Aborting...'
-      stop
+      call MPI_ABORT(MPI_COMM_WORLD, 1, ierr)
     endif
     ! --- Sample to where FF' has vanished, F = F0 beyond this point (as legacy integrator)
     psi_edge = 1.d0
@@ -677,11 +680,12 @@ endsubroutine integrate_ffprime
 subroutine check_F_profile_accuracy()
 
   use phys_module, only: n_Fprofile_internal, Fprofile_internal, Fprofile_psi_max, Fprofile_tolerance
+  use mpi_mod,     only: MPI_COMM_WORLD
 
   implicit none
 
   ! --- Internal variables
-  integer :: i_prof, n_prof_core
+  integer :: i_prof, n_prof_core, ierr
   real*8  :: psi, psi_n(n_Fprofile_internal)
   real*8  :: iff1(n_Fprofile_internal),ff1(n_Fprofile_internal),ff2,ff3,ff4,ff5,ff6
   real*8  :: Z_fake, Z_xpoint_fake(2)
@@ -721,7 +725,7 @@ subroutine check_F_profile_accuracy()
       write(*,'(A,4e15.7)')'error on profile:',psi_n(i_prof),ff1(i_prof),iff1(i_prof),abs(ff1(i_prof)-iff1(i_prof))
     enddo
     write(*,'(A,1e15.7)')'averaged error (%):',diff_average_percent
-    stop
+    call MPI_ABORT(MPI_COMM_WORLD, 1, ierr)
   endif
 
   return
@@ -773,9 +777,11 @@ end function intg_ffprime_error_percent
 subroutine check_intg_ffprime_accuracy()
 
   use phys_module, only: intg_ffprime_len, intg_ffprime_x, intg_ffprime_y0, intg_ffprime_y2, Fprofile_tolerance
+  use mpi_mod,     only: MPI_COMM_WORLD
 
   implicit none
-  real*8 :: err_percent
+  integer :: ierr
+  real*8  :: err_percent
 
   err_percent = intg_ffprime_error_percent(intg_ffprime_x, intg_ffprime_y2, intg_ffprime_y0, intg_ffprime_len)
 
@@ -784,7 +790,7 @@ subroutine check_intg_ffprime_accuracy()
     write(*,*)'The FFprime could not be integrated accurately (new integrator). Aborting...'
     write(*,'(A,1e15.7,A,1e15.7)')' estimated max error on G (%):', err_percent, '  tolerance (%):', Fprofile_tolerance
     write(*,*)'Refine the grid of the ffprime file (or n_intg_ffprime_analytic for an analytic FF'').'
-    stop
+    call MPI_ABORT(MPI_COMM_WORLD, 1, ierr)
   endif
 
 end subroutine check_intg_ffprime_accuracy
