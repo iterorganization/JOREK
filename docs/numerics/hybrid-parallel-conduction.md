@@ -112,6 +112,7 @@ along the field lines the step ends with. This only matters where the field chan
 error proportional to $\Delta t$. In tests with a tearing mode (`tear_circ_199`) and a ballooning mode at
 $\beta \approx 3\%$ (`inxflow_303_fft`) it caused no instability and no time step limit, but the ballooning
 growth rate changed by 7 % between $\Delta t = 10$ and $40$ (conforming scheme: less than 0.1 %).
+When the field evolves (growing or rotating modes), check that the result does not change when $\Delta t$ is halved.
 
 **Code.** `models/model199/mod_elt_matrix_fft.f90` (any `n_tor`) and `models/model199/mod_elt_matrix.f90`
 (`n_tor = 1` only). $M$, $M_\kappa$ and $G$ are accumulated in the Gauss loop; $K_\parallel$ is added to `ELM` and
