@@ -96,9 +96,8 @@ subroutine read_num_profiles(my_id)
 
       ! --- New integrator - stores G = 2 * int(FF' dpsi_n) rather than sqrt(G)
       if (Fprofile_new_integrator) then
-        call build_intg_ffprime() !> Either integrates straight from file. Or if analytical profile, fills ffp array with sample then integrates
-
-        !> TODO : CHECK CONSITENCY OF INTEGRATION
+        call build_intg_ffprime()          !> Either integrates straight from file. Or if analytical profile, fills ffp array with sample then integrates
+        call check_intg_ffprime_accuracy() !> Checks error of trapezium rule integration up to O(dx^4), aborts if too large
 
       ! --- Legacy integrator - stores sqrt(G)
       else

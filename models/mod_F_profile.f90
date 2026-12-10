@@ -673,8 +673,6 @@ endsubroutine integrate_ffprime
 
 
 
-
-
 ! --- This routine checks that the numerically integrated F-profile is coherent with the input FFprime
 subroutine check_F_profile_accuracy()
 
@@ -731,6 +729,65 @@ end subroutine check_F_profile_accuracy
 
 
 
+! --- Calculates error up to 4th order for trapezium integration for ffprime.
+! ---  Replaces check_F_profile on the new integrator path. Since with this integrator
+! ---  we have the calculated FF' as F*F'_calc = c*G'/2, but we set G' to be exactly 2*FF'_input
+! ---  so this test would alwayas pass. Instead we check accuracy of the integration on the provided grid
+! ---        2*integral(y dx) = Sum{h(y_i+y_i+1) - h^2/6(y'_i+1 - y'_i)} + O(h^5);   h = x_i+1 - x_i
+! ---  where the first term in the sum above is the regular trapezium rule. We calculate the second term
+! ---  and compare the maximum cumulated error to the max value of G.
+! ---  Note : G here is integrated FF', and y2 is the second deriv of G, so first deriv of (FF') and is thus
+! ---  the required y' in the above formula. Just notational in the subroutine below.
+function intg_ffprime_error_percent(x, y2, G, n) result(err_percent)
+
+  implicit none
+  integer, intent(in) :: n
+  real*8,  intent(in) :: x(n), y2(n), G(n)
+  real*8              :: err_percent
+
+  integer :: i
+  real*8  :: h, err, err_max, G_max
+
+  err     = 0.d0
+  err_max = 0.d0
+  do i = n - 1, 1, -1
+    h       = x(i+1) - x(i)
+    err     = err + h**2 / 12.d0 * (y2(i+1) - y2(i))
+    err_max = max(err_max, abs(err))
+  enddo
+
+  G_max = maxval(abs(G))
+  if (G_max .gt. 0.d0) then
+    err_percent = 100.d0 * err_max / G_max
+  else
+    err_percent = 0.d0
+  endif
+
+end function intg_ffprime_error_percent
+
+
+
+! --- Aborts if the integrated FF' profile is not accurate enough (same tolerance as legacy check)
+! --- Wrapper on the subroutine above, as we want to use above in unit tests. This just gets correct
+! --- arrays from phys_module and passes to intg_ffrpime_error_percent
+subroutine check_intg_ffprime_accuracy()
+
+  use phys_module, only: intg_ffprime_len, intg_ffprime_x, intg_ffprime_y0, intg_ffprime_y2, Fprofile_tolerance
+
+  implicit none
+  real*8 :: err_percent
+
+  err_percent = intg_ffprime_error_percent(intg_ffprime_x, intg_ffprime_y2, intg_ffprime_y0, intg_ffprime_len)
+
+  if (err_percent .gt. Fprofile_tolerance) then
+    write(*,*)'*** WARNING ***'
+    write(*,*)'The FFprime could not be integrated accurately (new integrator). Aborting...'
+    write(*,'(A,1e15.7,A,1e15.7)')' estimated max error on G (%):', err_percent, '  tolerance (%):', Fprofile_tolerance
+    write(*,*)'Refine the grid of the ffprime file (or n_intg_ffprime_analytic for an analytic FF'').'
+    stop
+  endif
+
+end subroutine check_intg_ffprime_accuracy
 
 
 
