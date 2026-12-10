@@ -107,12 +107,10 @@ magnetic field of the current time level $n$. Its dependence on $\psi$ is *not* 
 no $\psi$ column in the matrix (the conforming term has one). The field direction in the parallel conduction
 therefore lags by one time step.
 
-In a test with an evolving field (case `tear_circ_199`, a 2/1 tearing mode from the linear phase into saturation,
-time steps between 75 and 19200) this lag caused no instability, no time step limit and no additional GMRES
-iterations compared with the conforming scheme; growth rate and $\psi$ were the same. The lag adds an error of
-first order in $\Delta t$ to the perturbed temperature, of the size of the second-order error of the conforming
-scheme at the smallest practical time steps and smaller than it at large ones. In this test the pressure is too
-small to act back on the field; a case with finite $\beta$ has not been tested.
+In tests with an evolving field (a tearing mode, `tear_circ_199`, and a ballooning mode at $\beta \approx 3\%$,
+`inxflow_303_fft`) the lag caused no instability and no time step limit. It adds a time error of first order in
+$\Delta t$, which can be larger than that of the conforming scheme (7 % in the ballooning growth rate between
+$\Delta t = 10$ and $40$).
 
 **Code.** `models/model199/mod_elt_matrix_fft.f90` (any `n_tor`) and `models/model199/mod_elt_matrix.f90`
 (`n_tor = 1` only). $M$, $M_\kappa$ and $G$ are accumulated in the Gauss loop; $K_\parallel$ is added to `ELM` and
@@ -128,8 +126,14 @@ multiplied by zero; with `hybrid_par = .f.` the code path is the previous one.
   $\mathbf{b}\cdot\nabla T$ beyond these are dropped by the projection.
 - Post-processing diagnostics of the parallel heat flux still use the point-wise
   $\kappa_\parallel\, \mathbf{b}\cdot\nabla T$, not $\tilde q$.
-- Thin layers (separatrix, island edge) must still be resolved by the grid; the scheme removes the
-  pollution by the parallel flux, not the need for resolution.
+
+## When to use it
+
+Both schemes converge to the same solution under grid refinement, with errors of opposite sign: the conforming
+scheme transports too much heat across thin layers that the grid does not resolve, the hybrid too little.
+The hybrid is much more accurate when the grid is coarse or not aligned with the field (islands, X-point);
+on a fine, aligned grid the conforming scheme converges faster. In either case, check the result under grid
+refinement.
 
 ## Test
 
