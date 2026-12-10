@@ -52,6 +52,7 @@ doc docs:
 DIRS := diagnostics				\
         diagnostics/tests			\
 	models					\
+	models/tests                            \
 	communication				\
 	communication/IMAS			\
 	communication/tests             	\

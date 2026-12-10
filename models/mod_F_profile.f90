@@ -11,6 +11,7 @@ subroutine F_profile(xpoint2,xcase2,Z,Z_xpoint,psi,psi_axis,psi_bnd,&
   !-----------------------------------------------------------------------
   use phys_module
   use vacuum, only: current_FB_fact
+  use mpi_mod,     only: MPI_COMM_WORLD
 
   implicit none
 
@@ -34,9 +35,10 @@ subroutine F_profile(xpoint2,xcase2,Z,Z_xpoint,psi,psi_axis,psi_bnd,&
   real*8  :: sqrt_term, dsqrt_term_dpsi, dsqrt_term_dpsi2, dsqrt_term_dpsi3
   real*8  :: no_delta_psi
   ! for interpolating numerical profiles
-  integer :: left, right, mid
+  integer :: left, right, mid, ierr
   real*8  :: Fmid, dFmid, d2Fmid, d3Fmid
   real*8  :: aux1, aux2
+  real*8  :: psi_c, F_squared, c_FB
 
   ! --- Jorek uses -FF' as a convention, so we need to reverse the profile before integrating
   real*8  :: myFF_0, myFF_1, myFF_coef(8)
@@ -142,53 +144,116 @@ subroutine F_profile(xpoint2,xcase2,Z,Z_xpoint,psi,psi_axis,psi_bnd,&
 
   ! --- use numerical representation.
   else
-  
-    ! --- Interpolate profile and derivatives to position psi_n by bisections.
-    left  = 1
-    right = num_Fprofile_len
-    do
-      if ( right == left + 1 ) exit
-      mid = (left + right) / 2
-      if ( num_Fprofile_x(mid) >= psi_n ) then
-        right = mid
-      else
-        left = mid
-      end if
-    end do
-    aux1 = (psi_n - num_Fprofile_x(left)) / (num_Fprofile_x(right) - num_Fprofile_x(left))
-    aux2 = (1. - aux1)
-    Fmid   = num_Fprofile_y0(left) * aux2 + num_Fprofile_y0(right) * aux1
-    dFmid  = num_Fprofile_y1(left) * aux2 + num_Fprofile_y1(right) * aux1
-    d2Fmid = num_Fprofile_y2(left) * aux2 + num_Fprofile_y2(right) * aux1
-    d3Fmid = num_Fprofile_y3(left) * aux2 + num_Fprofile_y3(right) * aux1
-    
-    ! --- When using numerical F-profile, no need to denormalise
-    if (num_Fprofile) then
-      prof0        = Fmid
-      dprof0_dpsi  = dFmid
-      dprof0_dpsi2 = d2Fmid
-      dprof0_dpsi3 = d3Fmid
-    ! --- It's not F' that we integrate in the routine "integrate_F_profile"
-    ! --- It's (F^2)', and therefore the denormalisation is not just a matter of a factor delta_psi
+
+    ! --- New integrator: stored G = 2 * int_psi_n^edge FF' dpsi_n  on the grid intg_ffprime_x
+    ! --- G = (1/dp)(F^2 - F0^2),   dp = psi_bnd - psi_ax,   F0 = F at the edge of the profile
+    ! --- intg_ffprime_yX are G and its derivatives in psi_n, so:
+    !              Fmid = (1/dp) * ( F^2 - F0^2   )
+    !             dFmid =   2    * ( FF'          )
+    !            d2Fmid =  2dp   * ((F')^2 + FF'' )
+    !            d3Fmid = 2dp^2  * (3F'F'' + FF''')
+    if (Fprofile_new_integrator) then
+
+      ! --- Clamp to the grid before the bisection (no extrapolation). Beyond the last point G = 0, ie. F = F0
+      psi_c = min( max( psi_n, intg_ffprime_x(1) ), intg_ffprime_x(intg_ffprime_len) )
+
+      ! --- Interpolate G and derivatives to position psi_c by bisections.
+      left  = 1
+      right = intg_ffprime_len
+      do
+        if ( right == left + 1 ) exit
+        mid = (left + right) / 2
+        if ( intg_ffprime_x(mid) >= psi_c ) then
+          right = mid
+        else
+          left = mid
+        end if
+      end do
+      aux1 = (psi_c - intg_ffprime_x(left)) / (intg_ffprime_x(right) - intg_ffprime_x(left))
+      aux2 = (1.d0 - aux1)
+      Fmid   = intg_ffprime_y0(left) * aux2 + intg_ffprime_y0(right) * aux1
+      dFmid  = intg_ffprime_y1(left) * aux2 + intg_ffprime_y1(right) * aux1
+      d2Fmid = intg_ffprime_y2(left) * aux2 + intg_ffprime_y2(right) * aux1
+      d3Fmid = intg_ffprime_y3(left) * aux2 + intg_ffprime_y3(right) * aux1
+
+      ! --- Free-boundary current feedback: FF' is scaled by current_FB_fact (c_FB). G is linear in FF', and was
+      ! --- built at start-up from the unscaled profile, so scale G here: F^2 = F0^2 + c*dp*G. This keeps
+      ! --- F and FF' consistent (FF' = F*F' = c*G'/2), so the FF' scaling below is skipped on this path.
+      ! ---   numerical FF' : same condition as FFprime and the legacy path
+      ! ---   analytic FF'  : FF_0, FF_1 are themselves scaled by c (equilibrium.f90 and import_restart)
+      c_FB = current_FB_fact
+      if (num_ffprime .and. .not. freeboundary_equil) c_FB = 1.d0
+
+      ! --- F^2 must be positive: otherwise the FF' profile is not physical for this F0 and psi_bnd - psi_axis
+      F_squared = F0**2 + c_FB*delta_psi*Fmid
+      if (F_squared .le. 0.d0) then
+        write(*,*) 'F_profile ERROR: F^2 <= 0 from the integrated FF'' profile'
+        write(*,*) '  psi_n, F0, psi_bnd - psi_axis, current_FB_fact, F^2 :', psi_n, F0, delta_psi, c_FB, F_squared
+        write(*,*) '  The FF'' profile is not compatible with F0 for this equilibrium. Aborting...'
+        call MPI_ABORT(MPI_COMM_WORLD, 1, ierr)
+      endif
+
+      ! --- Compute with F > 0 (sign flip later if required)
+      prof0        = sqrt(F_squared)
+      dprof0_dpsi  =  c_FB*dFmid / (2.d0*prof0)
+      dprof0_dpsi2 = (c_FB*d2Fmid/(2.d0*delta_psi   ) - dprof0_dpsi**2                ) / prof0
+      dprof0_dpsi3 = (c_FB*d3Fmid/(2.d0*delta_psi**2) - 3.d0*dprof0_dpsi*dprof0_dpsi2) / prof0
+
+    ! --- Legacy integrator (or numerical F-profile)
     else
-      if (F0 .lt. 0.d0) Fmid   = - Fmid  
-      if (F0 .lt. 0.d0) dFmid  = - dFmid 
-      if (F0 .lt. 0.d0) d2Fmid = - d2Fmid
-      if (F0 .lt. 0.d0) d3Fmid = - d3Fmid
-      prof0        = + ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(+0.5)
-      dprof0_dpsi  = + ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-0.5) * (Fmid * dFmid)
-      dprof0_dpsi2 = - ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-1.5) * (Fmid * dFmid)**2 &
-                     + ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-0.5) * (dFmid**2 + Fmid * d2Fmid) / delta_psi
-      dprof0_dpsi3 = + 3 * ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-2.5) * (Fmid * dFmid)**3 &
-                     - ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-1.5) * ( (2 * d2Fmid * dFmid * Fmid**2) + 2 * (dFmid**3 * Fmid)) / delta_psi &
-                     - ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-1.5) * ((dFmid**3) * Fmid + d2Fmid * dFmid * Fmid**2) / delta_psi &
-                     + ( delta_psi * (Fmid**2 - F0**2) + F0**2 ) ** (-0.5) * ( (3 * dFmid * d2Fmid) + (Fmid * d3Fmid) ) / (delta_psi)**2
-      if (F0 .lt. 0.d0) prof0        = - prof0
-      if (F0 .lt. 0.d0) dprof0_dpsi  = - dprof0_dpsi 
-      if (F0 .lt. 0.d0) dprof0_dpsi2 = - dprof0_dpsi2
-      if (F0 .lt. 0.d0) dprof0_dpsi3 = - dprof0_dpsi3
-    endif
+  
+      ! --- Interpolate profile and derivatives to position psi_n by bisections.
+      left  = 1
+      right = num_Fprofile_len
+      do
+        if ( right == left + 1 ) exit
+        mid = (left + right) / 2
+        if ( num_Fprofile_x(mid) >= psi_n ) then
+          right = mid
+        else
+          left = mid
+        end if
+      end do
+      aux1 = (psi_n - num_Fprofile_x(left)) / (num_Fprofile_x(right) - num_Fprofile_x(left))
+      aux2 = (1. - aux1)
+      Fmid   = num_Fprofile_y0(left) * aux2 + num_Fprofile_y0(right) * aux1
+      dFmid  = num_Fprofile_y1(left) * aux2 + num_Fprofile_y1(right) * aux1
+      d2Fmid = num_Fprofile_y2(left) * aux2 + num_Fprofile_y2(right) * aux1
+      d3Fmid = num_Fprofile_y3(left) * aux2 + num_Fprofile_y3(right) * aux1
     
+      ! --- When using numerical F-profile, no need to denormalise
+      if (num_Fprofile) then
+        prof0        = Fmid
+        dprof0_dpsi  = dFmid
+        dprof0_dpsi2 = d2Fmid
+        dprof0_dpsi3 = d3Fmid
+      ! --- It's not F' that we integrate in the routine "integrate_F_profile"
+      ! --- It's (F^2)', and therefore the denormalisation is not just a matter of a factor delta_psi
+      else
+        if (F0 .lt. 0.d0) Fmid   = - Fmid  
+        if (F0 .lt. 0.d0) dFmid  = - dFmid 
+        if (F0 .lt. 0.d0) d2Fmid = - d2Fmid
+        if (F0 .lt. 0.d0) d3Fmid = - d3Fmid
+        prof0        = + ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(+0.5)
+        dprof0_dpsi  = + ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-0.5) * (Fmid * dFmid)
+        dprof0_dpsi2 = - ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-1.5) * (Fmid * dFmid)**2 &
+                       + ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-0.5) * (dFmid**2 + Fmid * d2Fmid) / delta_psi
+        dprof0_dpsi3 = + 3 * ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-2.5) * (Fmid * dFmid)**3 &
+                       - ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-1.5) * ( (2 * d2Fmid * dFmid * Fmid**2) + 2 * (dFmid**3 * Fmid)) / delta_psi &
+                       - ( delta_psi * (Fmid**2 - F0**2) + F0**2 )**(-1.5) * ((dFmid**3) * Fmid + d2Fmid * dFmid * Fmid**2) / delta_psi &
+                       + ( delta_psi * (Fmid**2 - F0**2) + F0**2 ) ** (-0.5) * ( (3 * dFmid * d2Fmid) + (Fmid * d3Fmid) ) / (delta_psi)**2
+      endif
+    endif
+
+    ! --- Both the new and legacy integrator give positive F (due to sqrt)
+    ! --- We thus change sign of F if F0<0 (not true for reading f directly from file)
+    if (F0 .lt. 0.d0 .and. .not. num_Fprofile) then
+      prof0        = - prof0
+      dprof0_dpsi  = - dprof0_dpsi
+      dprof0_dpsi2 = - dprof0_dpsi2
+      dprof0_dpsi3 = - dprof0_dpsi3
+    endif
+
   endif ! end of numerical profile
 
 
@@ -288,8 +353,10 @@ subroutine F_profile(xpoint2,xcase2,Z,Z_xpoint,psi,psi_axis,psi_bnd,&
 
   endif
 
-  if (freeboundary_equil .and. num_ffprime) then            !if the ffprime profile is given in a file and freeboundary equilibrium is on,
-                                                           !the full profile is multiplied by a factor in order to iterate to a given current   
+  ! --- Legacy integrator only: the new integrator already applies current_FB_fact to F (and hence FF') above
+  if (freeboundary_equil .and. num_ffprime .and. (.not. Fprofile_new_integrator)) then
+     !if the ffprime profile is given in a file and freeboundary equilibrium is on,
+     !the full profile is multiplied by a factor in order to iterate to a given current   
      FFprime_prof  = FFprime_prof  * current_FB_fact
      dFF_dpsi      = dFF_dpsi      * current_FB_fact
      dFF_dpsi2     = dFF_dpsi2     * current_FB_fact
@@ -299,8 +366,9 @@ subroutine F_profile(xpoint2,xcase2,Z,Z_xpoint,psi,psi_axis,psi_bnd,&
   
   end if
 
-  ! --- Normally not needed since we don't allow FF_1 with model710
-  FFprime_prof = FFprime_prof + FF_1
+  ! --- Legacy integrator only. The new integrator integrates the
+  ! --- full FF' (including FF_1), so FF' = F*F' already and nothing must be added.
+  if (.not. Fprofile_new_integrator) FFprime_prof = FFprime_prof + FF_1
 
   return
 end subroutine F_profile
@@ -308,16 +376,17 @@ end subroutine F_profile
 
 
 
-
+! --- LEGACY. Newer method in subroutine integrate_ffprime()
 ! --- This routine integrates the FFprime numerically.
 subroutine integrate_F_profile()
 
   use phys_module, only: xpoint, F0, FF_0, FF_1, FF_coef, n_Fprofile_internal, Fprofile_internal, Fprofile_psi_max, num_ffprime
+  use mpi_mod,     only: MPI_COMM_WORLD
 
   implicit none
   
   ! --- Internal variables
-  integer :: i_prof, j, j_prev, i_step, n_integral, n_integral_max, stay_safe
+  integer :: i_prof, j, j_prev, i_step, n_integral, n_integral_max, stay_safe, ierr
   real*8  :: no_delta_psi, delta_psi
   real*8  :: integral, integrand, dx, step, step_min, step_max, psi
   real*8  :: FFprime_now, FFprime_prev, FFprime_mid
@@ -342,7 +411,7 @@ subroutine integrate_F_profile()
     write(*,*)'                    where psi_axis and psi_bnd have been calculated from'
     write(*,*)'                    the Grad-Shafranov with Reduced-MHD'
     write(*,*)'                    Aborting...'
-    stop
+    call MPI_ABORT(MPI_COMM_WORLD, 1, ierr)
   endif
 
   ! --- The equilibrium psi amplitude
@@ -399,7 +468,7 @@ subroutine integrate_F_profile()
     stay_safe = stay_safe + 1
     if (stay_safe .gt. 10*n_integral_max) then
       write(*,*)'Warning! F-profile integration stuck in infinite loop!'
-      stop
+      call MPI_ABORT(MPI_COMM_WORLD, 1, ierr)
     endif
     
     ! --- New step (we go from 0.0 to ~1.0)
@@ -499,17 +568,124 @@ end subroutine integrate_F_profile
 
 
 
+! --- Builds the integrated FF' profile G for the new integrator, on its own psi_n grid (intg_ffprime_x):
+! ---   numerical FF' : the grid of the ffprime file
+! ---   analytic FF'  : n_intg_ffprime_analytic points on [0, psi_edge], sampled with FFprime (as legacy integrator)
+! --- Fills intg_ffprime_len, intg_ffprime_x and intg_ffprime_y0..y3 (G and its derivatives in psi_n)
+subroutine build_intg_ffprime()
+
+  use phys_module, only: xpoint, FF_1, FF_coef, num_ffprime, num_ffprime_len, num_ffprime_x, num_ffprime_y0
+  use phys_module, only: n_intg_ffprime_analytic, intg_ffprime_len, intg_ffprime_x
+  use phys_module, only: intg_ffprime_y0, intg_ffprime_y1, intg_ffprime_y2, intg_ffprime_y3
+  use tr_module,   only: tr_allocate, CAT_GRID
+  use profiles,    only: derivProf
+  use mpi_mod,     only: MPI_COMM_WORLD
+
+  implicit none
+
+  !> internal vars
+  integer             :: i, ierr
+  real*8, allocatable :: ffp_full(:)
+  real*8              :: psi_edge, d1, d2, d_unused(3)
+
+  ! --- Size of the integrated profile: file grid, or fixed fine grid for the analytic profile
+  if (num_ffprime) then
+    intg_ffprime_len = num_ffprime_len
+  else
+    intg_ffprime_len = n_intg_ffprime_analytic
+  endif
+  if ( allocated(intg_ffprime_x ) ) deallocate( intg_ffprime_x  )
+  if ( allocated(intg_ffprime_y0) ) deallocate( intg_ffprime_y0 )
+  if ( allocated(intg_ffprime_y1) ) deallocate( intg_ffprime_y1 )
+  if ( allocated(intg_ffprime_y2) ) deallocate( intg_ffprime_y2 )
+  if ( allocated(intg_ffprime_y3) ) deallocate( intg_ffprime_y3 )
+  call tr_allocate(intg_ffprime_x ,1,intg_ffprime_len,"intg_ffprime_x" ,CAT_GRID)
+  call tr_allocate(intg_ffprime_y0,1,intg_ffprime_len,"intg_ffprime_y0",CAT_GRID)
+  call tr_allocate(intg_ffprime_y1,1,intg_ffprime_len,"intg_ffprime_y1",CAT_GRID)
+  call tr_allocate(intg_ffprime_y2,1,intg_ffprime_len,"intg_ffprime_y2",CAT_GRID)
+  call tr_allocate(intg_ffprime_y3,1,intg_ffprime_len,"intg_ffprime_y3",CAT_GRID)
+  allocate(ffp_full(intg_ffprime_len))
+
+  ! --- Numerical FF' from file. num_ffprime_y0 had FF_1 subtracted on reading: add it back
+  if (num_ffprime) then
+    intg_ffprime_x = num_ffprime_x
+    ffp_full       = num_ffprime_y0 + FF_1
+    call integrate_ffprime(intg_ffprime_x, ffp_full, intg_ffprime_len, intg_ffprime_y0)
+    !> First deriv of G is exactly -2 * FF'(psi_n), use derivProf for higher derivs
+    intg_ffprime_y1 = -2.d0 * ffp_full
+    call derivProf(intg_ffprime_x, intg_ffprime_y1, intg_ffprime_len, intg_ffprime_y2)
+    call derivProf(intg_ffprime_x, intg_ffprime_y2, intg_ffprime_len, intg_ffprime_y3)
+
+  ! --- Analytic FF': same requirement on FF_coef(9) as the legacy integrator
+  else
+    if (FF_coef(9) .ne. 1.d0) then
+      write(*,*)'Full-MHD: the FF'' integrator with an analytic FF'' needs a denormalised'
+      write(*,*)'          edge perturbation, ie. FF_coef(9) = 1.d0 and'
+      write(*,*)'          FF_coef(6) = FF_coef(6) / (psi_bnd-psi_axis). Aborting...'
+      call MPI_ABORT(MPI_COMM_WORLD, 1, ierr)
+    endif
+    ! --- Sample to where FF' has vanished, F = F0 beyond this point (as legacy integrator)
+    psi_edge = 1.d0
+    if (xpoint) psi_edge = max(1.d0, FF_coef(5) + 2.d0*FF_coef(4))
+    ! --- FFprime with psi_axis = 0, psi_bnd = 1: d/dpsi = d/dpsi_n. Returns full FF' (FF_1 included)
+    do i = 1, intg_ffprime_len
+      intg_ffprime_x(i) = psi_edge * dble(i-1) / dble(intg_ffprime_len-1)
+      call FFprime(.false., 0, 0.d0, [0.d0, 0.d0], intg_ffprime_x(i), 0.d0, 1.d0, &
+                   ffp_full(i), d1, d_unused(1), d2, d_unused(2), d_unused(3), .false.)
+      !> Exact derivatives of G = 2 int_psi_n^edge FF' : G' = -2 FF', G'' = -2 (FF')', G''' = -2 (FF')''
+      intg_ffprime_y1(i) = -2.d0 * ffp_full(i)
+      intg_ffprime_y2(i) = -2.d0 * d1
+      intg_ffprime_y3(i) = -2.d0 * d2
+    enddo
+    call integrate_ffprime(intg_ffprime_x, ffp_full, intg_ffprime_len, intg_ffprime_y0)
+  endif
+  deallocate(ffp_full)
+
+endsubroutine build_intg_ffprime
+
+
+
+! --- Newer ffprime integrator
+! --- This method integrates G = 2 * int(FF' dpsi_n) = 1/dpsi (F^2(1) - F^2(psi))
+! --- problem is dpsi = psi_bnd - psi_ax is not known before GS solve is finished
+! --- Solution here is to store G directly, then apply dpsi normalisation in the F_profile routine.
+! --- Previously sqrt(G) was stored, but without the correct dpsi normalisation applied one may have G<0 and therefore internal prof is NaN.
+! --- G<0 can be physical, so this way we have a more general algorithm that avoids internally stored NaNs
+! --- Integrates the profile on the grid it is given on: the ffprime file grid, or the analytic profile sampled
+! --- on a fine grid (see build_intg_ffprime). G is anchored to zero at the last grid point, ie. F = F0 there.
+! ---   x(n) : psi_n grid (increasing)
+! ---   y(n) : FULL FF' profile (JOREK sign convention, FF_1 included)
+! ---   G(n) : output, G = 2 * int_x^x(n) FF' dpsi_n  (eg. intg_ffprime_y0)
+subroutine integrate_ffprime(x, y, n, G)
+
+  implicit none
+  !> i/o vars
+  integer, intent(in)  :: n
+  real*8,  intent(in)  :: x(n), y(n)
+  real*8,  intent(out) :: G(n)
+
+  !> internal vars
+  integer :: i
+
+  !> Anchor at the edge, then trapezium rule backwards to the axis (factor 1/2 absorbed: G = 2 * int)
+  G(n) = 0.d0
+  do i = n - 1, 1, -1
+    G(i) = G(i+1) + (y(i+1) + y(i)) * (x(i+1) - x(i))
+  enddo
+endsubroutine integrate_ffprime
+
 
 
 ! --- This routine checks that the numerically integrated F-profile is coherent with the input FFprime
 subroutine check_F_profile_accuracy()
 
   use phys_module, only: n_Fprofile_internal, Fprofile_internal, Fprofile_psi_max, Fprofile_tolerance
+  use mpi_mod,     only: MPI_COMM_WORLD
 
   implicit none
 
   ! --- Internal variables
-  integer :: i_prof, n_prof_core
+  integer :: i_prof, n_prof_core, ierr
   real*8  :: psi, psi_n(n_Fprofile_internal)
   real*8  :: iff1(n_Fprofile_internal),ff1(n_Fprofile_internal),ff2,ff3,ff4,ff5,ff6
   real*8  :: Z_fake, Z_xpoint_fake(2)
@@ -549,7 +725,7 @@ subroutine check_F_profile_accuracy()
       write(*,'(A,4e15.7)')'error on profile:',psi_n(i_prof),ff1(i_prof),iff1(i_prof),abs(ff1(i_prof)-iff1(i_prof))
     enddo
     write(*,'(A,1e15.7)')'averaged error (%):',diff_average_percent
-    stop
+    call MPI_ABORT(MPI_COMM_WORLD, 1, ierr)
   endif
 
   return
@@ -557,6 +733,106 @@ end subroutine check_F_profile_accuracy
 
 
 
+! --- Calculates error up to 4th order for trapezium integration for ffprime.
+! ---  Replaces check_F_profile on the new integrator path. Since with this integrator
+! ---  we have the calculated FF' as F*F'_calc = c*G'/2, but we set G' to be exactly -2*FF'_input
+! ---  so this test would alwayas pass. Instead we check accuracy of the integration on the provided grid
+! ---        2*integral(y dx) = Sum{h(y_i+y_i+1) - h^2/6(y'_i+1 - y'_i)} + O(h^5);   h = x_i+1 - x_i
+! ---  where the first term in the sum above is the regular trapezium rule. We calculate the second term
+! ---  and compare the maximum cumulated error to the max value of G.
+! ---  Note : G here is integrated FF', and y2 is the second deriv of G, so -2 * first deriv of (FF') and is thus
+! ---  -2 * the required y' in the above formula. Just notational in the subroutine below.
+function intg_ffprime_error_percent(x, y2, G, n) result(err_percent)
+
+  implicit none
+  integer, intent(in) :: n
+  real*8,  intent(in) :: x(n), y2(n), G(n)
+  real*8              :: err_percent
+
+  integer :: i
+  real*8  :: h, err, err_max, G_max
+
+  err     = 0.d0
+  err_max = 0.d0
+  do i = n - 1, 1, -1
+    h       = x(i+1) - x(i)
+    err     = err + h**2 / 12.d0 * (y2(i+1) - y2(i))
+    err_max = max(err_max, abs(err))
+  enddo
+
+  G_max = maxval(abs(G))
+  if (G_max .gt. 0.d0) then
+    err_percent = 100.d0 * err_max / G_max
+  else
+    err_percent = 0.d0
+  endif
+
+end function intg_ffprime_error_percent
+
+
+
+! --- Aborts if the integrated FF' profile is not accurate enough (same tolerance as legacy check)
+! --- Wrapper on the subroutine above, as we want to use above in unit tests. This just gets correct
+! --- arrays from phys_module and passes to intg_ffrpime_error_percent
+subroutine check_intg_ffprime_accuracy()
+
+  use phys_module, only: intg_ffprime_len, intg_ffprime_x, intg_ffprime_y0, intg_ffprime_y2, Fprofile_tolerance
+  use mpi_mod,     only: MPI_COMM_WORLD
+
+  implicit none
+  integer :: ierr
+  real*8  :: err_percent
+
+  err_percent = intg_ffprime_error_percent(intg_ffprime_x, intg_ffprime_y2, intg_ffprime_y0, intg_ffprime_len)
+
+  if (err_percent .gt. Fprofile_tolerance) then
+    write(*,*)'*** WARNING ***'
+    write(*,*)'The FFprime could not be integrated accurately (new integrator). Aborting...'
+    write(*,'(A,1e15.7,A,1e15.7)')' estimated max error on G (%):', err_percent, '  tolerance (%):', Fprofile_tolerance
+    write(*,*)'Refine the grid of the ffprime file (or n_intg_ffprime_analytic for an analytic FF'').'
+    call MPI_ABORT(MPI_COMM_WORLD, 1, ierr)
+  endif
+
+end subroutine check_intg_ffprime_accuracy
+
+
+
+! --- Writes the F-profile of the converged equilibrium to 'F_profile.dat' (works for both integrators).
+! --- F needs psi_bnd - psi_axis and current_FB_fact, so this can only be called after the GS solve.
+! --- Also writes FF' rebuilt from F next to the input FF' (both in JOREK's sign convention), to compare them.
+! --- Evaluated without X-point/Z dependence (xpoint = .false., Z = 0), ie. the 1D profile in psi_n.
+subroutine write_F_profile(psi_axis, psi_bnd, Z_xpoint)
+
+  use vacuum, only: current_FB_fact
+
+  implicit none
+  !> i/o vars
+  real*8, intent(in) :: psi_axis, psi_bnd, Z_xpoint(2)
+
+  !> internal vars
+  integer, parameter :: n_out = 201, file_unit = 433
+  real*8,  parameter :: psi_n_max = 1.2d0
+  integer :: i
+  real*8  :: psi_n, psi, F, dF_dpsi, FFp_from_F, FFp_input, d(10)
+
+  open(file_unit, file='F_profile.dat', action='write', status='replace')
+  write(file_unit,'(A)') '# psi_n | F | dF/dpsi | FF'' (from F) | FF'' (input*c_FB_fact) | current_FB_fact'
+  do i = 1, n_out
+    psi_n = psi_n_max * dble(i-1) / dble(n_out-1)
+    psi   = psi_axis + psi_n * (psi_bnd - psi_axis)
+    call F_profile(.false., 0, 0.d0, Z_xpoint, psi, psi_axis, psi_bnd, &
+                   F, dF_dpsi, d(1), d(2), d(3), d(4), d(5), d(6), d(7), d(8), d(9), d(10))
+    !> Calculates from F profile
+    call FFprime(.false., 0, 0.d0, Z_xpoint, psi, psi_axis, psi_bnd, &
+                 FFp_from_F, d(1), d(2), d(3), d(4), d(5), .true.)
+    !> Interpolates internally stored ffprime (equal to input unless FreeBoundary, then scaled by current_FB_fact)
+    call FFprime(.false., 0, 0.d0, Z_xpoint, psi, psi_axis, psi_bnd, &
+                 FFp_input,  d(1), d(2), d(3), d(4), d(5), .false.)
+    write(file_unit,'(6es18.9)') psi_n, F, dF_dpsi, FFp_from_F, FFp_input, current_FB_fact
+  enddo
+  close(file_unit)
+
+end subroutine write_F_profile
 
 
 

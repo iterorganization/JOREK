@@ -111,6 +111,8 @@ if ( num_Te ) then
 end if
 
 #ifdef fullmhd
+! --- Legacy integrator only: num_Fprofile_* are not set when Fprofile_new_integrator = .true.
+if ( .not. Fprofile_new_integrator ) then
   call MPI_BCAST(num_Fprofile_len,1,MPI_INTEGER,0,MPI_COMM_WORLD,ierr)
   if ( my_id /= 0 ) then
      if ( allocated(num_Fprofile_x ) ) deallocate( num_Fprofile_x  )
@@ -129,6 +131,7 @@ end if
   call MPI_BCAST(num_Fprofile_y1,num_Fprofile_len,MPI_DOUBLE_PRECISION,0,MPI_COMM_WORLD,ierr)
   call MPI_BCAST(num_Fprofile_y2,num_Fprofile_len,MPI_DOUBLE_PRECISION,0,MPI_COMM_WORLD,ierr)
   call MPI_BCAST(num_Fprofile_y3,num_Fprofile_len,MPI_DOUBLE_PRECISION,0,MPI_COMM_WORLD,ierr)
+end if
 #endif
 
 if ( num_Phi ) then
@@ -163,20 +166,48 @@ end if
 if ( num_ffprime ) then
   call MPI_BCAST(num_ffprime_len,1,MPI_INTEGER,0,MPI_COMM_WORLD,ierr)
   if ( my_id /= 0 ) then
-     if ( allocated(num_ffprime_x ) ) deallocate( num_ffprime_x  )
-     if ( allocated(num_ffprime_y0) ) deallocate( num_ffprime_y0 )
-     if ( allocated(num_ffprime_y1) ) deallocate( num_ffprime_y1 )
-     if ( allocated(num_ffprime_y2) ) deallocate( num_ffprime_y2 )
-     call tr_allocate(num_ffprime_x,1,num_ffprime_len,"num_ffprime_x",CAT_UNKNOWN)
-     call tr_allocate(num_ffprime_y0,1,num_ffprime_len,"num_ffprime_y0",CAT_UNKNOWN)
-     call tr_allocate(num_ffprime_y1,1,num_ffprime_len,"num_ffprime_y1",CAT_UNKNOWN)
-     call tr_allocate(num_ffprime_y2,1,num_ffprime_len,"num_ffprime_y2",CAT_UNKNOWN)
+    ! --- Legacy integrator (Fprofile_new_integrator = .f. in the nml)
+    if ( allocated(num_ffprime_x ) ) deallocate( num_ffprime_x  )
+    if ( allocated(num_ffprime_y0) ) deallocate( num_ffprime_y0 )
+    if ( allocated(num_ffprime_y1) ) deallocate( num_ffprime_y1 )
+    if ( allocated(num_ffprime_y2) ) deallocate( num_ffprime_y2 )
+    call tr_allocate(num_ffprime_x,1,num_ffprime_len,"num_ffprime_x",CAT_UNKNOWN)
+    call tr_allocate(num_ffprime_y0,1,num_ffprime_len,"num_ffprime_y0",CAT_UNKNOWN)
+    call tr_allocate(num_ffprime_y1,1,num_ffprime_len,"num_ffprime_y1",CAT_UNKNOWN)
+    call tr_allocate(num_ffprime_y2,1,num_ffprime_len,"num_ffprime_y2",CAT_UNKNOWN)
+
   end if
+  ! --- Legacy ffprime integrator
   call MPI_BCAST(num_ffprime_x,num_ffprime_len,MPI_DOUBLE_PRECISION,0,MPI_COMM_WORLD,ierr)
   call MPI_BCAST(num_ffprime_y0,num_ffprime_len,MPI_DOUBLE_PRECISION,0,MPI_COMM_WORLD,ierr)
   call MPI_BCAST(num_ffprime_y1,num_ffprime_len,MPI_DOUBLE_PRECISION,0,MPI_COMM_WORLD,ierr)
   call MPI_BCAST(num_ffprime_y2,num_ffprime_len,MPI_DOUBLE_PRECISION,0,MPI_COMM_WORLD,ierr)
 end if
+
+! --- New FF' integrator (model710 only): integrated profile has its own grid, which exists
+! --- for both a numerical (file) and an analytic FF'
+#ifdef fullmhd
+if ( Fprofile_new_integrator ) then
+  call MPI_BCAST(intg_ffprime_len,1,MPI_INTEGER,0,MPI_COMM_WORLD,ierr)
+  if ( my_id /= 0 ) then
+    if ( allocated(intg_ffprime_x ) ) deallocate( intg_ffprime_x  )
+    if ( allocated(intg_ffprime_y0) ) deallocate( intg_ffprime_y0 )
+    if ( allocated(intg_ffprime_y1) ) deallocate( intg_ffprime_y1 )
+    if ( allocated(intg_ffprime_y2) ) deallocate( intg_ffprime_y2 )
+    if ( allocated(intg_ffprime_y3) ) deallocate( intg_ffprime_y3 )
+    call tr_allocate(intg_ffprime_x ,1,intg_ffprime_len,"intg_ffprime_x" ,CAT_UNKNOWN)
+    call tr_allocate(intg_ffprime_y0,1,intg_ffprime_len,"intg_ffprime_y0",CAT_UNKNOWN)
+    call tr_allocate(intg_ffprime_y1,1,intg_ffprime_len,"intg_ffprime_y1",CAT_UNKNOWN)
+    call tr_allocate(intg_ffprime_y2,1,intg_ffprime_len,"intg_ffprime_y2",CAT_UNKNOWN)
+    call tr_allocate(intg_ffprime_y3,1,intg_ffprime_len,"intg_ffprime_y3",CAT_UNKNOWN)
+  end if
+  call MPI_BCAST(intg_ffprime_x ,intg_ffprime_len,MPI_DOUBLE_PRECISION,0,MPI_COMM_WORLD,ierr)
+  call MPI_BCAST(intg_ffprime_y0,intg_ffprime_len,MPI_DOUBLE_PRECISION,0,MPI_COMM_WORLD,ierr)
+  call MPI_BCAST(intg_ffprime_y1,intg_ffprime_len,MPI_DOUBLE_PRECISION,0,MPI_COMM_WORLD,ierr)
+  call MPI_BCAST(intg_ffprime_y2,intg_ffprime_len,MPI_DOUBLE_PRECISION,0,MPI_COMM_WORLD,ierr)
+  call MPI_BCAST(intg_ffprime_y3,intg_ffprime_len,MPI_DOUBLE_PRECISION,0,MPI_COMM_WORLD,ierr)
+end if
+#endif
 
 if ( num_d_perp ) then
   call MPI_BCAST(num_d_perp_len,1,MPI_INTEGER,0,MPI_COMM_WORLD,ierr)
