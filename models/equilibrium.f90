@@ -745,6 +745,11 @@ if (my_id == 0) then
   end do
   close(432)
   !========================= end modif ===========================================
+
+#ifdef fullmhd
+  ! --- Write out the F-profile of the converged equilibrium to "F_profile.dat"
+  call write_F_profile(psi_axis, psi_bnd, Z_xpoint)
+#endif
   
   if (allocated(surface_list%psi_values))    call tr_deallocate(surface_list%psi_values,"surface_list%psi_values",CAT_GRID)
   if (allocated(surface_list%flux_surfaces)) deallocate(surface_list%flux_surfaces)

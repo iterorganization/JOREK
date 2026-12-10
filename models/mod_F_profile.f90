@@ -797,4 +797,43 @@ end subroutine check_intg_ffprime_accuracy
 
 
 
+! --- Writes the F-profile of the converged equilibrium to 'F_profile.dat' (works for both integrators).
+! --- F needs psi_bnd - psi_axis and current_FB_fact, so this can only be called after the GS solve.
+! --- Also writes FF' rebuilt from F next to the input FF' (both in JOREK's sign convention), to compare them.
+! --- Evaluated without X-point/Z dependence (xpoint = .false., Z = 0), ie. the 1D profile in psi_n.
+subroutine write_F_profile(psi_axis, psi_bnd, Z_xpoint)
+
+  use vacuum, only: current_FB_fact
+
+  implicit none
+  !> i/o vars
+  real*8, intent(in) :: psi_axis, psi_bnd, Z_xpoint(2)
+
+  !> internal vars
+  integer, parameter :: n_out = 201, file_unit = 433
+  real*8,  parameter :: psi_n_max = 1.2d0
+  integer :: i
+  real*8  :: psi_n, psi, F, dF_dpsi, FFp_from_F, FFp_input, d(10)
+
+  open(file_unit, file='F_profile.dat', action='write', status='replace')
+  write(file_unit,'(A)') '# psi_n | F | dF/dpsi | FF'' (from F) | FF'' (input*c_FB_fact) | current_FB_fact'
+  do i = 1, n_out
+    psi_n = psi_n_max * dble(i-1) / dble(n_out-1)
+    psi   = psi_axis + psi_n * (psi_bnd - psi_axis)
+    call F_profile(.false., 0, 0.d0, Z_xpoint, psi, psi_axis, psi_bnd, &
+                   F, dF_dpsi, d(1), d(2), d(3), d(4), d(5), d(6), d(7), d(8), d(9), d(10))
+    !> Calculates from F profile
+    call FFprime(.false., 0, 0.d0, Z_xpoint, psi, psi_axis, psi_bnd, &
+                 FFp_from_F, d(1), d(2), d(3), d(4), d(5), .true.)
+    !> Interpolates internally stored ffprime (equal to input unless FreeBoundary, then scaled by current_FB_fact)
+    call FFprime(.false., 0, 0.d0, Z_xpoint, psi, psi_axis, psi_bnd, &
+                 FFp_input,  d(1), d(2), d(3), d(4), d(5), .false.)
+    write(file_unit,'(6es18.9)') psi_n, F, dF_dpsi, FFp_from_F, FFp_input, current_FB_fact
+  enddo
+  close(file_unit)
+
+end subroutine write_F_profile
+
+
+
 end module mod_F_profile
