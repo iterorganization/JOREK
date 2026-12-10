@@ -34,7 +34,10 @@ subroutine init_live_data_model(file_handle)
     call density    (xpoint,xcase,0.d0,(/-99.d0,+99.d0/),psin,0.d0,1.d0,dens,dn_dpsi,d,d1,d2,d3,d4,d5,d6)
     call temperature(xpoint,xcase,0.d0,(/-99.d0,+99.d0/),psin,0.d0,1.d0,temp,dT_dpsi,d,d1,d2,d3,d4,d5,d6)
     call sources    (xpoint,xcase,0.d0,(/-99.d0,+99.d0/),psin,0.d0,1.d0,S_rho,S_T)
-    call FFprime    (xpoint,xcase,0.d0,(/-99.d0,+99.d0/),psin,0.d0,1.d0,FFp,dFFp_dpsi,d,d1,d2,d3, .true.)
+    !> NOTE : we set from_F_profile_710 = .false. here as with psi_ax=0, psi_bnd=1, we may encounter a NaN (legacy integrator)
+    !>        or an MPI_ABORT from the F^2 <= 0 check (new integrator). This writes the input FF' instead
+    !>        (if FreeBoundary run, at this point current_FB_fact hasn't been applied, so will always be the input FF')
+    call FFprime    (xpoint,xcase,0.d0,(/-99.d0,+99.d0/),psin,0.d0,1.d0,FFp,dFFp_dpsi,d,d1,d2,d3, .false.)
     d_perp  = get_dperp (psin)
     zk_perp = get_zkperp(psin)
     
