@@ -527,6 +527,7 @@ write(*,'(1x,a)',advance='no') ' USE_DOMM            : '
     write(*,REAL_FMT) 'ZK_par_max            ', ZK_par_max
     write(*,REAL_FMT) 'ZK_par_SpitzerHaerm (not input parameter; printed for reference in JOREK units)', ZK_par_SpitzerHaerm
     write(*,LOGI_FMT) 'ZKpar_T_dependent     ', ZKpar_T_dependent
+    write(*,LOGI_FMT) 'hybrid_par            ', hybrid_par
     write(*,REAL_FMT) 'heatsource            ', heatsource
     write(*,REAL_FMT) 'heatsource_psin       ', heatsource_psin
     write(*,REAL_FMT) 'heatsource_sig        ', heatsource_sig
