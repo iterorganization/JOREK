@@ -107,10 +107,11 @@ magnetic field of the current time level $n$. Its dependence on $\psi$ is *not* 
 no $\psi$ column in the matrix (the conforming term has one). The field direction in the parallel conduction
 therefore lags by one time step.
 
-In tests with an evolving field (a tearing mode, `tear_circ_199`, and a ballooning mode at $\beta \approx 3\%$,
-`inxflow_303_fft`) the lag caused no instability and no time step limit. It adds a time error of first order in
-$\Delta t$, which can be larger than that of the conforming scheme (7 % in the ballooning growth rate between
-$\Delta t = 10$ and $40$).
+In other words, within a time step heat is conducted along the field lines at the start of the step, not
+along the field lines the step ends with. This only matters where the field changes in time, and gives an
+error proportional to $\Delta t$. In tests with a tearing mode (`tear_circ_199`) and a ballooning mode at
+$\beta \approx 3\%$ (`inxflow_303_fft`) it caused no instability and no time step limit, but the ballooning
+growth rate changed by 7 % between $\Delta t = 10$ and $40$ (conforming scheme: less than 0.1 %).
 
 **Code.** `models/model199/mod_elt_matrix_fft.f90` (any `n_tor`) and `models/model199/mod_elt_matrix.f90`
 (`n_tor = 1` only). $M$, $M_\kappa$ and $G$ are accumulated in the Gauss loop; $K_\parallel$ is added to `ELM` and
@@ -130,9 +131,10 @@ multiplied by zero; with `hybrid_par = .f.` the code path is the previous one.
 ## When to use it
 
 Both schemes converge to the same solution under grid refinement, with errors of opposite sign: the conforming
-scheme transports too much heat across thin layers that the grid does not resolve, the hybrid too little.
-The hybrid is much more accurate when the grid is coarse or not aligned with the field (islands, X-point);
-on a fine, aligned grid the conforming scheme converges faster. In either case, check the result under grid
+scheme transports too much heat across the field where the poloidal grid does not resolve thin structures
+(island edges, separatrix, resonant surfaces), the hybrid too little. The hybrid is much more accurate when the
+poloidal grid is coarse or not aligned with the field (islands, X-point), and it needs fewer toroidal harmonics;
+on a fine, aligned poloidal grid the conforming scheme converges faster. In either case, check the result under grid
 refinement.
 
 ## Test
