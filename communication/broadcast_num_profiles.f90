@@ -171,8 +171,8 @@ if ( num_ffprime ) then
   call MPI_BCAST(num_ffprime_y2,num_ffprime_len,MPI_DOUBLE_PRECISION,0,MPI_COMM_WORLD,ierr)
 end if
 
-! --- New FF' integrator (model710 only): integrated profile has its own grid, which exists
-! --- for both a numerical (file) and an analytic FF'
+! --- New fMHD FF' integrator: integrated profile has its own grid,
+! --- which exists for both a numerical (file) and an analytic FF'
 #ifdef fullmhd
 if ( Fprofile_new_integrator ) then
   call MPI_BCAST(intg_ffprime_len,1,MPI_INTEGER,0,MPI_COMM_WORLD,ierr)

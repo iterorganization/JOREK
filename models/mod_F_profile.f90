@@ -736,7 +736,7 @@ end subroutine check_F_profile_accuracy
 ! --- Calculates error up to 4th order for trapezium integration for ffprime.
 ! ---  Replaces check_F_profile on the new integrator path. Since with this integrator
 ! ---  we have the calculated FF' as F*F'_calc = c*G'/2, but we set G' to be exactly -2*FF'_input
-! ---  so this test would alwayas pass. Instead we check accuracy of the integration on the provided grid
+! ---  so this test would always pass. Instead we check accuracy of the integration on the provided grid
 ! ---        2*integral(y dx) = Sum{h(y_i+y_i+1) - h^2/6(y'_i+1 - y'_i)} + O(h^5);   h = x_i+1 - x_i
 ! ---  where the first term in the sum above is the regular trapezium rule. We calculate the second term
 ! ---  and compare the maximum cumulated error to the max value of G.
