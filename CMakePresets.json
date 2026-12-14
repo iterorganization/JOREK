@@ -12,7 +12,7 @@
       "binaryDir": "${sourceDir}/build/${presetName}",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "JOREK_MODEL": "model600"
+        "JOREK_MODEL": "model303"
       }
     },
     {
@@ -46,6 +46,28 @@
         "METIS_ROOT": "$env{JOREK_LIBDIR}/METIS/install",
         "PARMETIS_ROOT": "$env{JOREK_LIBDIR}/ParMETIS/install",
         "GKLIB_ROOT": "$env{JOREK_LIBDIR}/GKlib/install"
+      }
+    },
+    {
+      "name": "gnu",
+      "hidden": true,
+      "inherits": "base",
+      "description": "GNU compilers (MPI wrappers) + netlib ScaLAPACK + BLAS/LAPACK + STRUMPACK. ScaLAPACK is found via $NETLIB_SCALAPACK_LIB / $SCALAPACK_LIB, METIS/ParMETIS via $METIS_HOME / $PARMETIS_HOME as exported by the site modules. A machine preset sets JOREK_LIBDIR in its environment; STRUMPACK defaults to <JOREK_LIBDIR>/STRUMPACK/install.",
+      "cacheVariables": {
+        "CMAKE_Fortran_COMPILER": "mpif90",
+        "CMAKE_C_COMPILER": "mpicc",
+        "CMAKE_CXX_COMPILER": "mpicxx",
+        "JOREK_USE_MKL": "OFF",
+        "JOREK_USE_STRUMPACK": "ON",
+        "JOREK_USE_MUMPS": "OFF",
+        "JOREK_USE_PASTIX": "OFF",
+        "JOREK_USE_HDF5": "ON",
+        "JOREK_USE_FFTW": "ON",
+        "JOREK_USE_BLOCK": "ON",
+        "JOREK_LIB_DIR": "$env{JOREK_LIBDIR}",
+        "STRUMPACK_ROOT": "$env{JOREK_LIBDIR}/STRUMPACK/install",
+        "METIS_ROOT": "$env{METIS_HOME}",
+        "PARMETIS_ROOT": "$env{PARMETIS_HOME}"
       }
     }
   ]

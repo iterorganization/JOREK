@@ -56,13 +56,31 @@ else()
   else()
     find_package(LAPACK REQUIRED)
     find_package(BLAS REQUIRED)
-    list(APPEND JOREK_LIBRARIES LAPACK::LAPACK BLAS::BLAS)
+    set(JOREK_BLAS_LAPACK_LIBRARIES_FOUND LAPACK::LAPACK BLAS::BLAS)
+    list(APPEND JOREK_LIBRARIES ${JOREK_BLAS_LAPACK_LIBRARIES_FOUND})
     set(JOREK_BLAS_LAPACK_SUMMARY "${LAPACK_LIBRARIES}")
   endif()
 
-  if(JOREK_SCALAPACK_LIBRARIES)
-    list(APPEND JOREK_LIBRARIES ${JOREK_SCALAPACK_LIBRARIES})
+  # ScaLAPACK (with BLACS built in, as in netlib-scalapack). The distributed
+  # solvers need it; without MKL nothing else supplies it. The site modules
+  # export NETLIB_SCALAPACK_LIB / SCALAPACK_LIB, as used by the Make build.
+  if(NOT JOREK_SCALAPACK_LIBRARIES)
+    find_library(JOREK_SCALAPACK_LIBRARY scalapack
+      HINTS $ENV{NETLIB_SCALAPACK_LIB} $ENV{SCALAPACK_LIB}
+            $ENV{NETLIB_SCALAPACK_HOME} $ENV{SCALAPACK_HOME}
+      PATH_SUFFIXES lib lib64
+      DOC "The ScaLAPACK library")
+    if(JOREK_SCALAPACK_LIBRARY)
+      set(JOREK_SCALAPACK_LIBRARIES "${JOREK_SCALAPACK_LIBRARY}")
+    elseif(JOREK_USE_STRUMPACK OR JOREK_USE_MUMPS)
+      message(FATAL_ERROR
+        "ScaLAPACK not found; load the netlib-scalapack module or set "
+        "JOREK_SCALAPACK_LIBRARIES")
+    endif()
   endif()
+  # Appended after the sparse solvers below: they are static archives, and the
+  # linker only resolves their ScaLAPACK/BLAS references from libraries that
+  # come later on the link line.
 endif()
 
 # --- HDF5 -------------------------------------------------------------------
@@ -215,6 +233,18 @@ if(JOREK_USE_HIPS)
   _jorek_require_library(JOREK_HIPS_LIBRARY hips HINTS "$ENV{HIPS_HOME}")
   list(APPEND JOREK_LIBRARIES ${JOREK_HIPS_LIBRARY})
   list(APPEND JOREK_DEFINES "USE_HIPS")
+endif()
+
+# --- Dense linear algebra, again, for the static solver archives ------------
+# See above: libstrumpack.a / libdmumps.a reference ScaLAPACK, BLACS, LAPACK
+# and BLAS, so these must follow them on the link line.
+if(NOT JOREK_USE_MKL)
+  list(APPEND JOREK_LIBRARIES ${JOREK_SCALAPACK_LIBRARIES})
+  if(JOREK_BLAS_LAPACK_LIBRARIES)
+    list(APPEND JOREK_LIBRARIES ${JOREK_BLAS_LAPACK_LIBRARIES})
+  else()
+    list(APPEND JOREK_LIBRARIES ${JOREK_BLAS_LAPACK_LIBRARIES_FOUND})
+  endif()
 endif()
 
 # --- Optional integrations --------------------------------------------------

@@ -39,6 +39,11 @@ target_include_directories(jorek_common INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/models"
   ${JOREK_INCLUDE_DIRS})
 target_compile_definitions(jorek_common INTERFACE ${JOREK_DEFINES})
+#Build dependencies correctly with GFORTRAN
+if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+  target_compile_definitions(jorek_common INTERFACE
+    $<$<COMPILE_LANGUAGE:Fortran>:__GFORTRAN__=1>)
+endif()
 target_link_libraries(jorek_common INTERFACE ${JOREK_LIBRARIES})
 
 # --- The code generator (semianalytical models only) ------------------------
