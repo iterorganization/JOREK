@@ -10,6 +10,10 @@ type, bind(c) :: pcg_state_setseq_64
   integer(c_int64_t) :: inc
 end type
 
+interface pcg32_jumpahead
+  module procedure pcg32_jumpahead_i4, pcg32_jumpahead_i8
+end interface pcg32_jumpahead
+
 ! PCG-random integration
 interface
   function pcg32_random_double_r(rng) bind(C, name="pcg32_random_double_r")
@@ -47,14 +51,23 @@ contains
     end do
   end subroutine pcg32_random_doubles_r
 
-  subroutine pcg32_jumpahead(rng, n)
+  subroutine pcg32_jumpahead_i4(rng, n)
+    use iso_c_binding, only: c_int32_t, c_int64_t
+    implicit none
+    type(pcg_state_setseq_64), intent(inout) :: rng
+    integer(c_int32_t), intent(in) :: n
+    integer(c_int64_t) :: delta
+    ! Convert n to 64-bit integer; pcg32_advance_r interprets delta as uint64_t
+    ! (positive values advance forward; negative values wrap modulo 2^64 to step backward)
+    delta = int(n, kind=c_int64_t)
+    call pcg32_advance_r(rng, delta)
+  end subroutine pcg32_jumpahead_i4
+
+  subroutine pcg32_jumpahead_i8(rng, n)
     use iso_c_binding, only: c_int64_t
     implicit none
     type(pcg_state_setseq_64), intent(inout) :: rng
-    integer, intent(in) :: n
-    integer(c_int64_t) :: delta
-    ! Delta is a signed integer. Subtract to set the sign bit correctly
-    delta = -n
-    call pcg32_advance_r(rng, delta)
-  end subroutine pcg32_jumpahead
+    integer(c_int64_t), intent(in) :: n
+    call pcg32_advance_r(rng, n)
+  end subroutine pcg32_jumpahead_i8
 end module mod_pcg32
