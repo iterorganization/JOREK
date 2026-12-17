@@ -252,6 +252,7 @@ subroutine import_binary_restart(node_list, element_list, filename, format_rst, 
 #endif
   read(21) tstep_rst,eta_rst,visco_rst,visco_par_rst
   read(21) index_start
+  index_now = index_start
   read(21) t_start
   
   ! Status of the axis treatment
