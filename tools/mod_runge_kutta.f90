@@ -229,7 +229,8 @@ contains
          return
     endif    
     !> if the error is too large, reduce the time step and redo the push
-    do while(error.ge.1.d0 .and. iteration.le.maximum_iteration)
+    do while(error.ge.1.d0 .and. iteration.lt.maximum_iteration)
+       iteration = iteration + 1
        !> compute new time step
        call compute_time_step_shampine(dt,error, &
          error_parameters(1:2))
@@ -307,7 +308,7 @@ contains
 
     !> compute the new time step
     dt = compute_dt(fields,n_variables,n_int_parameters, &
-      n_real_parameters,t,dt,solution,int_parameters,    &
+      n_real_parameters,t,dt,solution_old,int_parameters, &
       real_parameters)
 
     !> check if the time step is not too large
@@ -498,7 +499,7 @@ contains
       solution_2 = solution_2 + C_vect(n_stages+i)*differentials(n_variables*(i-1)+1:i*n_variables)
       solution_3 = solution_3 + C_vect(2*n_stages+i)*differentials(n_variables*(i-1)+1:i*n_variables)
       solution_4 = solution_4 + C_vect(3*n_stages+i)*differentials(n_variables*(i-1)+1:i*n_variables)
-      solution_5 = solution_5 + C_vect(4*n_stages+1)*differentials(n_variables*(i-1)+1:i*n_variables)
+      solution_5 = solution_5 + C_vect(4*n_stages+i)*differentials(n_variables*(i-1)+1:i*n_variables)
     enddo
     
   end subroutine compute_runge_kutta_solution_5
@@ -537,7 +538,7 @@ contains
     do i=1,n_stages
       !> compute solution
       solution_1 = solution_1 + C_vect(i)*differentials(n_variables*(i-1)+1:i*n_variables)
-      solution_2 = solution_2 + C_vect(n_stages+1)*differentials(n_variables*(i-1)+1:i*n_variables)
+      solution_2 = solution_2 + C_vect(n_stages+i)*differentials(n_variables*(i-1)+1:i*n_variables)
     enddo
     
   end subroutine compute_runge_kutta_solution_2
