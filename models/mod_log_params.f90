@@ -1056,7 +1056,8 @@ write(*,'(1x,a)',advance='no') ' USE_DOMM            : '
   write(*,LOGI_FMT) 'apply_dirichlet_proj, ',apply_dirichlet_proj     
   write(*,LOGI_FMT) 'init_particles_only,  ',init_particles_only     
   write(*,INTG_FMT) 'find_RZ_nearby_iter,  ',find_RZ_nearby_iter    
-  write(*,REAL_FMT) 'find_RZ_nearby_tol,   ',find_RZ_nearby_tol    
+  write(*,REAL_FMT) 'find_RZ_nearby_tol,   ',find_RZ_nearby_tol
+  write(*,REAL_FMT) 'mode_divisor,         ',mode_divisor 
 
 
   

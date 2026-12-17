@@ -55,7 +55,8 @@ use phys_module, only: deuterium_adas,sqrt_mu0_over_rho0
 use phys_module, only: filter_perp, filter_hyper, filter_par, filter_perp_n0, filter_hyper_n0, filter_par_n0
 use phys_module, only: apply_dirichlet_proj, part_group_configs, init_particles_only
 use phys_module, only: use_manual_random_seed, manual_seed
-use phys_module, only: use_imp_adas, nimp_bg 
+use phys_module, only: use_imp_adas, nimp_bg
+use phys_module, only: mode_divisor
 
 use mod_particle_group_id, only: matching_part_config_indices
 
@@ -112,7 +113,7 @@ call sim%initialize()
 
 ! Loading the jorek fields
 if (restart) then
-  fieldreader = event(read_jorek_fields_interp_linear(basename='jorek', i=-1))
+  fieldreader = event(read_jorek_fields_interp_linear(basename='jorek', i=-1, mode_divisor=mode_divisor))
   call with(sim, fieldreader)
 else
   if (sim%my_id == 0) write(*,*) 'ERROR: using this program without restarting from a jorek field is not possible. Please set restart=.t. in the namelist and provide a jorek_restart.h5 file'
