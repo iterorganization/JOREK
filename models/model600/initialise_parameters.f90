@@ -177,7 +177,8 @@ namelist /in1/  tstep, nstep, tstep_n, nstep_n,                     &
                 drift_distance, energy_teleported,                  &
                 K_Dmv, A_Dmv, L_tube, V_Dmv, P_Dmv,                 &
                 spi_Vel_diff, t_ns, JET_MGI, ASDEX_MGI,             &
-                delta_n_convection, nimp_bg, output_prad_phi,       &
+                delta_n_convection, nimp_bg, nimp_bg_file,          &
+                nimp_bg_profile_type, output_prad_phi,              &
                 RMP_on, RMP_har_cos,RMP_har_sin, spi_shard_file,    &
                 spi_plume_file, spi_plume_hdf5,                     &
                 RMP_growth_rate, RMP_ramp_up_time,                  &
@@ -216,6 +217,7 @@ namelist /in1/  tstep, nstep, tstep_n, nstep_n,                     &
                 part_group_configs, part_groups_in_use, valves,     &
                 fluid_configs, init_particles_only,                 &
                 find_RZ_nearby_iter, find_RZ_nearby_tol,            &
+                mode_divisor,                                       &
                 min_sheath_angle, bcs, part_kill_ratio,             &
                 use_sc, add_sources_in_sc, visco_sc_num,            &
                 D_perp_sc_num, D_par_sc_num, ZK_perp_sc_num,        &
@@ -375,6 +377,14 @@ if ( my_id == 0 ) then
     write(*,*) "ERROR: index_main_imp:", index_main_imp
     stop
   end if
+
+  do i = 1, n_adas
+    if (nimp_bg_profile_type(i) < 0 .or. nimp_bg_profile_type(i) > 2) then
+      write(*,*) "ERROR: Invalid nimp_bg_profile_type for impurity ", i, ": ", nimp_bg_profile_type(i)
+      write(*,*) "       Only 0 (uniform), 1 (profile 1), 2 (profile 2) are allowed. EXITING!"
+      stop
+    end if
+  end do
 
   do i = 1,n_inj
     if (drift_distance(i) < 0.d0 .or. energy_teleported(i) < 0.d0) then 

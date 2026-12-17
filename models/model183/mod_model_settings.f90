@@ -5,14 +5,16 @@ module mod_model_settings
 
   logical, parameter :: with_rho        = .true.
   logical, parameter :: with_vpar       = .false.
-  logical, parameter :: with_TiTe       = .false. 
+  logical, parameter :: with_TiTe       = .false.
+  logical, parameter :: use_domm       = .true.   !< Dommaschk-only vacuum field (no FE correction of n.B on the boundary)
+  logical, parameter :: use_ext_field = .false.  !< vacuum field from gvec2jorek file; requires use_domm=.false.
 
 ! ##################################################################################################
 ! ####  @USERS: This file should not be modified ###################################################
 ! ##################################################################################################
 
   ! The following line is needed by ./util/config.sh:
-  ! #SETTINGS# with_vpar with_TiTe
+  ! #SETTINGS# with_vpar with_TiTe use_domm use_ext_field
 
   ! JOREK stellarator reduced MHD model time evolution model: 
   !    See https://www.jorek.eu/wiki/doku.php?id=stellarator_setup
@@ -35,11 +37,27 @@ module mod_model_settings
   logical, parameter :: with_ext(n_mod_ext) = (/ with_TiTe, with_vpar /)
 
 ! --- number of variables for base model and in case of extension
+  ! n_var     : Number of variables solved for in this model.
+  ! n_eq_var  : Number of fields reconstructed at quadrature points
+  !             in the eq_g, eq_s, eq_t, ... arrays for evaluating
+  !             the equations. These fields need not all be solved.
+  !             Must be consistent with the fields in the restart file,
+  !             which must contain at least n_eq_var fields in the
+  !             expected order.
+  ! var_index : Maps each solved variable to its corresponding field
+  !             in the nodal storage (node_list%node%values).
+  !
+  ! In standard MHD models, n_eq_var = n_var and var_index is
+  ! the identity mapping. Other models may use additional fields
+  ! that are not independent unknowns.
   integer, parameter :: n_var_base    = 6                         !< number of variables in model without TiTe
   integer, parameter :: n_var_TiTe    = sum(merge( (/1/), (/0/), with_TiTe) )
   integer, parameter :: n_var_vpar    = sum(merge( (/1/), (/0/), with_vpar) )
   integer, parameter :: n_var_ext(n_mod_ext) = (/ n_var_TiTe, n_var_vpar /)
   integer, parameter :: n_var = n_var_base + sum(n_var_ext)       !< total number of variables
+  integer, parameter :: n_eq_var = n_var
+  integer, private :: i_var_index
+  integer, dimension(n_var), parameter :: var_index = (/ (i_var_index, i_var_index=1,n_var) /)
   
 ! --- variable indices in general
   integer, parameter :: var_A3     = 0                       ! place of variable psi/mag pot 3               (ps or A3)
