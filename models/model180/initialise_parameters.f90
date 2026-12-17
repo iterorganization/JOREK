@@ -122,8 +122,9 @@ namelist /in1/  tstep, nstep, tstep_n, nstep_n,                     &
                 psi_offset_freeb, diag_coils, rmp_coils,            &
                 voltage_coils, vert_FB_amp, find_pf_coil_currents,  &
                 pastix_maxthrd, eta_ohmic, centralize_harm_mat,     &
-                vert_FB_amp_ts, vert_FB_gain, vert_pos_file,        & 
-                vert_FB_tact, start_VFB_ts, I_coils_max,            &
+                vert_FB_amp_ts, vert_FB_gain, axis_pos_file,        & 
+                rad_FB_amp_ts, rad_FB_gain,                         &
+                pos_FB_tact,  start_PFB_ts, I_coils_max,            &
                 autodistribute_modes, modes_per_family,             &
                 mode_families_modes, n_mode_families,               &
                 weights_per_family, autodistribute_ranks,           &
@@ -249,14 +250,14 @@ end if
 ! This requires domm_file to provide dcoef array. Without it, dcoef=0 causes NaN in field calculations.
 if (.not. domm .and. my_id .eq. 0) then
   write(*,*) '**************************************************************************'
-  write(*,*) 'WARNING: Compiled with USE_DOMM=1 (Dommaschk-only vacuum field)'
+  write(*,*) 'WARNING: Compiled with use_domm=.true. (Dommaschk-only vacuum field)'
   write(*,*) '         but domm_file="', trim(domm_file), '"'
   write(*,*) '         Vacuum field will be ZERO (dcoef array uninitialized)!'
   write(*,*) '         This will cause NaN in field line tracing and Poincare plots.'
   write(*,*) ''
   write(*,*) 'SOLUTION: Either:'
   write(*,*) '  1. Provide domm_file with Dommaschk coefficients in namelist'
-  write(*,*) '  2. Recompile with USE_DOMM=0 to use GVEC import + FE correction'
+  write(*,*) '  2. Recompile with use_domm=.false. (util/config.sh) to use GVEC import + FE correction'
   write(*,*) '**************************************************************************'
   stop
 end if
