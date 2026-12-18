@@ -240,9 +240,9 @@ real*8, dimension(DIM1, DIM2, DIM2) :: ELM_pnn
 real*8, dimension(n_gauss,n_gauss)    :: x_g, x_s, x_t, x_ss, x_st, x_tt
 real*8, dimension(n_gauss,n_gauss)    :: y_g, y_s, y_t, y_ss, y_st, y_tt
 
-real*8, dimension(n_plane,n_var,n_gauss,n_gauss) :: eq_g, eq_s, eq_t, eq_p, eq_ss, eq_st, eq_tt
-real*8, dimension(n_plane,n_var,n_gauss,n_gauss) :: eq_spp, eq_tpp
-real*8, dimension(n_plane,n_var,n_gauss,n_gauss) :: delta_g, delta_s, delta_t
+real*8, dimension(n_plane,n_eq_var,n_gauss,n_gauss) :: eq_g, eq_s, eq_t, eq_p, eq_ss, eq_st, eq_tt
+real*8, dimension(n_plane,n_eq_var,n_gauss,n_gauss) :: eq_spp, eq_tpp
+real*8, dimension(n_plane,n_eq_var,n_gauss,n_gauss) :: delta_g, delta_s, delta_t
 real*8, dimension(n_plane,n_aux_var,n_gauss,n_gauss) :: eq_aux_g, eq_aux_s, eq_aux_t, eq_aux_p ! make allocatable?
 
 real*8, dimension(n_tor,n_plane) :: HHZ, HHZ_p, HHZ_pp
@@ -395,7 +395,7 @@ do i=1,n_vertex_max
 
     do ms=1, n_gauss
       do mt=1, n_gauss
-        do k=1,n_var
+        do k=1,n_eq_var
 
           do in=1,n_tor
             do mp=1,n_plane
@@ -5740,20 +5740,21 @@ end subroutine construct_pressure
 ! Subroutine which calculates radiation rates
 subroutine construct_radiation_parameters()
 
+  use mod_impurity, only: nimp_bg_density, radiation_function_linear
+
   implicit none
 
   ne_SI       = (r0_corr + alpha_e * rimp0_corr) * 1.d20 * central_density 
   Te_eV       = Te0/(EL_CHG*MU_ZERO*central_density*1.d20)       
   Te_corr_eV  = Te0_corr/(EL_CHG*MU_ZERO*central_density*1.d20)
 
+  frad_bg     = 0. 
+  dfrad_bg_dT = 0.
   ! --- Radiation from background impurity
   if (use_imp_adas .or. with_impurities) then  ! use open adas by default
-    frad_bg     = 0. 
-    dfrad_bg_dT = 0.
-
     do i_imp =1, n_adas
       if (i_imp == index_main_imp) cycle
-      r_imp_bg = nimp_bg(i_imp)/(1.d20 * central_density) ! Background impurity density in JOREK units     
+      r_imp_bg = nimp_bg_density(i_imp, psi_norm) / (1.d20 * central_density) ! Background impurity density in JOREK units     
       if (ne_SI > ne_SI_min .and. Te_eV > Te_eV_min .and. r_imp_bg > 0) then
         Lrad_imp_bg = 0.0
         dLrad_imp_bg_dT = 0.0
@@ -5775,7 +5776,7 @@ subroutine construct_radiation_parameters()
 
     end do
 
-  else
+  else if (sum(nimp_bg) > 1.d-16) then
 
     if ( trim(imp_type(1)) == 'Ar') then ! Hard-coded fitting exists for argon
       Arad_bg = 2.4d-31

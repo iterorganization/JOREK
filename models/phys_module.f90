@@ -473,9 +473,18 @@ module phys_module
   real*8  :: L_tube            !< Pipe length
   real*8  :: ksi_ion            !< Energy cost of each ionization, ksi_ion / mu_0 / (gamma-1) / e = 13.7 eV
   real*8  :: delta_n_convection !< Switch to activate the convection term for neutrals (at the plasma velocity)
-  real*8  :: nimp_bg(n_imp_max) !< Density of background impurities (in \f$m^{-3}\f$)
+  real*8  :: nimp_bg(n_imp_max) !< Density of background impurities (in \f$m^{-3}\f$), scaled by the profile type (type=0 for uniform)
   integer :: index_main_imp     !< Index of the main impurity species (in imp_type and nimp_bg) solved with continuity equation
-                               
+
+  ! Loading impurities from files.
+  character(len=256)  :: nimp_bg_file                      !< Density profiles of background impurities
+  logical             :: num_nimp_bg                       !< automatically set true if nimp_bg_file /= 'none'
+  integer             :: num_nimp_bg_len                   !< Number of points in nimp_bg profile
+  integer             :: nimp_bg_profile_type(n_imp_max)   !< Select profile for each impurity (0: uniform, 1: profile1, 2: profile2)
+  real*8, allocatable :: num_nimp_bg_x(:)                  !< Psi_N values of nimp_bg profile points
+  real*8, allocatable :: num_nimp_bg_prof1(:)              !< Density values of nimp_bg profile, (in \f$m^{-3}\f$)
+  real*8, allocatable :: num_nimp_bg_prof2(:)              !< Density values of nimp_bg profile, (in \f$m^{-3}\f$)
+
   !> @name Shattered Pellet Injection related input parameters
   ! Note that the SPI share many of the MGI parameters. The code should return to simple MGI upon using_spi = false
   ! The reference spatial coordinate for shattered pellets are calculated using ns_R etc. 
@@ -1004,7 +1013,9 @@ module phys_module
   logical :: init_particles_only  !< only initialise particles, and produce part_restart files, do not run the simulation (only relevant when restart_particles=.f.)
   integer :: find_RZ_nearby_iter  !< the maximum newton iterations used in find_RZ_nearby 
   real*8  :: find_RZ_nearby_tol   !< the squared element tolerance used in find_RZ_nearby for finding a position inside an element (unit: element size)
-
+  real*8  :: mode_divisor         !< divide the harmonic values by this number, for reducing amplitude of imported mode structures.
+  integer :: proj_collection_period  !< projections collected every proj_collection_period steps - only implemented for coupling scheme epf
+                                     !< speed-up scheme - eg proj_collection_period=10 then projections collected every 10th particle step
   ! -----------------------------------------------
   ! --- Structures for particle valves 
   ! -----------------------------------------------
@@ -1074,8 +1085,7 @@ module phys_module
   !> @name Particle group settings
   integer            :: n_part_groups                !< number of particle groups being used
   integer, parameter :: n_part_groups_max = 20       !< maximum number of particle groups
-  integer            :: proj_collection_period       !< projections collected every proj_collection_period steps - only impletemeted for coupling scheme epf
-                                                     !< speed-up scheme - eg proj_collection_period=10 then projections collected every 10th particle step
+
   
   !> Contains configuration and settings relating to a particle group
   type :: type_part_group_config
@@ -1133,7 +1143,6 @@ module phys_module
 
     ! ================ for runaway electrons ('rep' coupling scheme) particles ===============
 
-    real*8              :: num_re                  !< number of runaway electrons in the group
     real*8              :: re_energy               !< energy [eV] of the runaway electrons in the group
     real*8              :: re_std_energy           !< standard deviation of the energy [eV] of the runaway electrons in the group
     real*8              :: re_pitch                !< pitch between RE momentum and magnetic field line (i.e. p_re_par/p_re_tot)
@@ -1144,6 +1153,8 @@ module phys_module
                                                    !< for example n_phi_planes=4, n_particles=1e4 then only 250 particles are initialised
                                                    !< each particle is then copied multiple (3) times around the torus with angle 2pi/n_phi_planes (= pi/2)
                                                    !< if n_phi_planes=int*n_period then projected particle quantities are initialised as 0 for n_tor>1
+
+    ! =============== for rep and epf ===================
     real*8              :: n_particles_total       !< Total number of particles to simulate (ie sum(weights)) !!NOT n_particles - total number of super/numeric-particles
 
 
