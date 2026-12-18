@@ -58,7 +58,6 @@ type, extends(action) :: jorek_timestep_action
   
   integer                                       :: sr_n_tor !< to pass sr%n_tor for direct construction
   real*8                                        :: time_evol_zeta_scheme = 0.d0 !< configured time_evol_zeta before step-1 override
-  real*8                                        :: tstep_prev_rst        = 0.d0 !< previous timestep size from restart file
 
   ! Optionally update the start time of anohter event
   type(event), pointer :: extra_event => null()
@@ -145,21 +144,6 @@ subroutine setup_solvers(this, sim)
   ! --- Set time-stepping scheme
   call update_time_evol_params()
   this%time_evol_zeta_scheme = time_evol_zeta
-
-  ! --- Determine previous timestep from restart file for variable-dt Gears
-  if (sim%my_id == 0) then
-    if (index_start <= 0) then
-      this%tstep_prev_rst = 0.d0
-    else if (index_start == 1) then
-      this%tstep_prev_rst = max(tstep_rst, 0.d0)
-    else if (allocated(xtime)) then
-      this%tstep_prev_rst = xtime(index_start) - xtime(index_start-1)
-      if (this%tstep_prev_rst <= 0.d0 .and. tstep_rst > 0.d0) this%tstep_prev_rst = tstep_rst
-    else
-      this%tstep_prev_rst = max(tstep_rst, 0.d0)
-    end if
-  end if
-  call MPI_Bcast(this%tstep_prev_rst, 1, MPI_REAL8, 0, MPI_COMM_WORLD, ierr)
 
   ! --- Write out all parameters defined in parameters and the namelist input file.
   call log_parameters(sim%my_id)
@@ -350,12 +334,11 @@ subroutine do_jorek_timestep(this, sim, ev)
   index_now = index_now + 1 ! we started at 0
 
   !< Update the jorek previous timestep for use in mod_elt_matrix.
-  !< If omitted, certain models (e.g. 710+) will divide by zero.
+  !< On restart (index_now > 1), tstep_prev is already initialized by import_restart
+  !< and broadcast by broadcast_phys.
   if ( this%istep - 1 > 0 ) then
     tstep_prev = get_tstep_n(this%istep - 1)
-  else if ( index_start >= 1 .and. this%tstep_prev_rst > 0.d0 ) then
-    tstep_prev = this%tstep_prev_rst
-  else
+  else if ( index_now <= 1 .or. tstep_prev <= 0.d0 ) then
     tstep_prev = tstep
     if (sim%my_id .eq. 0) write(*,*) "INFO: tstep_prev set to tstep at first iteration"
   end if

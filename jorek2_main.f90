@@ -296,20 +296,6 @@ mpi_required = 0
     call import_restart(node_list, element_list, 'jorek_restart', rst_format, ierr)
     if ( ierr /= 0 ) stop
 
-    ! for variable time step Gears method
-    if ( index_start <= 0 ) then
-      tstep_prev = tstep
-    else if ( index_start == 1 ) then
-      if ( tstep_rst > 0.d0 ) then
-        tstep_prev = tstep_rst
-      else
-        tstep_prev = tstep
-      end if
-    else
-      tstep_prev = xtime(index_start) - xtime(index_start-1)
-      if ( tstep_prev <= 0.d0 .and. tstep_rst > 0.d0 ) tstep_prev = tstep_rst
-    end if
-
     ! check consistency for axis treatment with restart file
     if (input_treat_axis .neqv. treat_axis) then
       write(*,*) 'WARNING: Axis treatments set via input file is not the same as that in the restart file.'
@@ -692,8 +678,8 @@ write(*,*) "n elements:", element_list%n_elements
 
     ! start from t=0 (no previous step / deltas == 0): use first-order BDF1 (zeta = 0)
     ! on step 1 to avoid permanently degrading Gears (BDF2) from O(h^2) to O(h).
+    if (index_now <= 1 .or. tstep_prev <= 0.d0) tstep_prev = tstep
     if (index_now <= 1) then
-      tstep_prev     = tstep
       time_evol_zeta = 0.d0
     else
       time_evol_zeta = time_evol_zeta_scheme

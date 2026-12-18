@@ -539,6 +539,16 @@ subroutine import_binary_restart(node_list, element_list, filename, format_rst, 
 #endif
 endif
 
+  ! --- Initialize previous timestep size for variable-dt Gears
+  if (index_start <= 0) then
+    tstep_prev = 0.d0
+  else if (index_start == 1) then
+    tstep_prev = max(tstep_rst, 0.d0)
+  else
+    tstep_prev = xtime(index_start) - xtime(index_start - 1)
+    if (tstep_prev <= 0.d0 .and. tstep_rst > 0.d0) tstep_prev = tstep_rst
+  end if
+
   call import_restart_vacuum(21, freeboundary, resistive_wall)  
   
   !--- Some parameters need to be scaled when importing a free-boundary equilibrium
@@ -1991,6 +2001,16 @@ subroutine import_hdf5_restart(node_list, element_list, filename, format_rst, er
 #endif
 
 #endif
+  end if
+
+  ! --- Initialize previous timestep size for variable-dt Gears
+  if (index_start <= 0) then
+    tstep_prev = 0.d0
+  else if (index_start == 1) then
+    tstep_prev = max(tstep_rst, 0.d0)
+  else
+    tstep_prev = xtime(index_start) - xtime(index_start - 1)
+    if (tstep_prev <= 0.d0 .and. tstep_rst > 0.d0) tstep_prev = tstep_rst
   end if
 
   ! Import restart Vacuum 
