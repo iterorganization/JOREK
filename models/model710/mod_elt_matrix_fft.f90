@@ -14,6 +14,7 @@ use data_structure
 use gauss
 use basis_at_gaussian
 use phys_module
+use mod_bdf2_history, only: use_bdf2_history
 use diffusivities, only: get_dperp, get_zkperp
 use equil_info, only : get_psi_n, ES
 use mod_F_profile
@@ -57,6 +58,9 @@ integer    :: n_tor_start, n_tor_end, n_tor_local
 integer    :: i, j, index, index_k, index_m, i_v, j_loc, i_loc, m, ik
 integer    :: in, im, ivar, kvar, ms, mt, mp
 real*8     :: wst, xjac, xjac_R, xjac_Z, R, Z, theta, zeta
+logical    :: bdf2_step
+real*8     :: bdf2_weight, bdf2_drho, bdf2_dT, bdf2_dBR, bdf2_dBZ, bdf2_dBp
+real*8     :: dA3_R, dA3_Z, dAZ_R, dAR_Z
 real*8     :: current_source_JR(n_gauss,n_gauss), current_source_JZ(n_gauss,n_gauss), current_source_Jp(n_gauss,n_gauss)
 real*8     :: particle_source(n_gauss,n_gauss),heat_source(n_gauss,n_gauss)
 real*8     :: in_fft(1:n_plane)
@@ -437,6 +441,9 @@ theta = time_evol_theta
 !zeta  = time_evol_zeta
 ! change zeta for variable dt
 zeta  = time_evol_zeta * 2.0d0 * tstep / (tstep + tstep_prev)
+! Pvec_prev uses raw increments. Its outer factor zeta*r gives zeta*r*(1+r) = r**2, r = h/k.
+bdf2_step = use_bdf2_history(index_now-1)
+if (bdf2_step) bdf2_weight = 1.d0 + tstep/tstep_prev
 
 ! --- Do we need to use the FFT or non-FFT version?
 if ( (i_tor_min == 1) .and. (i_tor_max == n_tor) ) then
@@ -503,6 +510,10 @@ eq_pp    = 0.d0; eq_sp    = 0.d0; eq_tp=0.d0
 
 psi_axisym = 0.d0 ; psi_axisym_s = 0.d0 ; psi_axisym_t = 0.d0
 delta_g = 0.d0; delta_s = 0.d0; delta_t = 0.d0
+if (bdf2_step) then
+  thread_struct(tid)%delta_p(:,var_AR,:,:) = 0.d0
+  thread_struct(tid)%delta_p(:,var_AZ,:,:) = 0.d0
+end if
 Fprofile= 0.d0
 
 do i=1,n_vertex_max
@@ -558,6 +569,10 @@ do i=1,n_vertex_max
               delta_g(mp,k,ms,mt) = delta_g(mp,k,ms,mt) + nodes(i)%deltas(in,j,k) * element%size(i,j) * H(i,j,ms,mt)   * HZ(in,mp)
               delta_s(mp,k,ms,mt) = delta_s(mp,k,ms,mt) + nodes(i)%deltas(in,j,k) * element%size(i,j) * H_s(i,j,ms,mt) * HZ(in,mp)
               delta_t(mp,k,ms,mt) = delta_t(mp,k,ms,mt) + nodes(i)%deltas(in,j,k) * element%size(i,j) * H_t(i,j,ms,mt) * HZ(in,mp)
+              if (bdf2_step .and. (k == var_AR .or. k == var_AZ)) then
+                thread_struct(tid)%delta_p(mp,k,ms,mt) = thread_struct(tid)%delta_p(mp,k,ms,mt) &
+                    + nodes(i)%deltas(in,j,k) * element%size(i,j) * H(i,j,ms,mt) * HZ_p(in,mp)
+              end if
             enddo !> n_plane      - mp
           enddo   !> n_tor        - in
         enddo     !> n_var        - k
@@ -1032,6 +1047,26 @@ do i=1,n_vertex_max
           Bp0 = ( AZ0_R - AR0_Z )    + Fprof / R
           BB2 = Bp0**2 + BR0**2 + BZ0**2
 
+          ! Variations of the clipped mass coefficients and of B at fixed Fprof.
+          bdf2_drho = 0.d0
+          bdf2_dT = 0.d0
+          bdf2_dBR = 0.d0
+          bdf2_dBZ = 0.d0
+          bdf2_dBp = 0.d0
+          if (bdf2_step) then
+            if (rho0 > 1.d-12) bdf2_drho = bdf2_weight * delta_g(mp,var_rho,ms,mt)
+            if (T0   > 1.d-12) bdf2_dT   = bdf2_weight * delta_g(mp,var_T,ms,mt)
+            associate (ds => delta_s(mp,:,ms,mt), dtau => delta_t(mp,:,ms,mt), dp => thread_struct(tid)%delta_p(mp,:,ms,mt))
+              dA3_R = ( y_t(ms,mt)*ds(var_A3) - y_s(ms,mt)*dtau(var_A3)) / xjac
+              dA3_Z = (-x_t(ms,mt)*ds(var_A3) + x_s(ms,mt)*dtau(var_A3)) / xjac
+              dAZ_R = ( y_t(ms,mt)*ds(var_AZ) - y_s(ms,mt)*dtau(var_AZ)) / xjac
+              dAR_Z = (-x_t(ms,mt)*ds(var_AR) + x_s(ms,mt)*dtau(var_AR)) / xjac
+              bdf2_dBR = bdf2_weight * (dA3_Z - dp(var_AZ)) / R
+              bdf2_dBZ = bdf2_weight * (dp(var_AR) - dA3_R) / R
+              bdf2_dBp = bdf2_weight * (dAZ_R - dAR_Z)
+            end associate
+          end if
+
           ! --- RESISTIVITY SWITCHES FOR AR AND AZ EQUATIONS
           ! --- 1.
           ! --- Default set-up is eta_ARAZ_on = .true.
@@ -1452,7 +1487,8 @@ do i=1,n_vertex_max
             !###################################################################################################
             !#  equation 4   (R component momentum equation)                                                   #
             !###################################################################################################
-            Pvec_prev(var_UR) =   v * rho0_corr * delta_g(mp,var_UR, ms,mt)
+            Pvec_prev(var_UR) =   v * rho0_corr * delta_g(mp,var_UR, ms,mt) &
+                                - v * bdf2_drho * delta_g(mp,var_UR, ms,mt)
                       
             Qvec_p(var_UR)    = + Qconv_UR              &
                                 + (v_R+v/R) * p0        &
@@ -1468,7 +1504,8 @@ do i=1,n_vertex_max
             !###################################################################################################
             !#  equation 5   (Z component momentum equation)                                                   #
             !###################################################################################################
-            Pvec_prev(var_UZ) =   v * rho0_corr * delta_g(mp,var_UZ, ms,mt)
+            Pvec_prev(var_UZ) =   v * rho0_corr * delta_g(mp,var_UZ, ms,mt) &
+                                - v * bdf2_drho * delta_g(mp,var_UZ, ms,mt)
 
             Qvec_p(var_UZ)  = + Qconv_UZ              &
                               + v_Z * p0              &
@@ -1486,7 +1523,10 @@ do i=1,n_vertex_max
             !###################################################################################################
             Pvec_prev(var_Up) = + v * rho0_corr * BR0 * delta_g(mp,var_UR, ms,mt) &
                                 + v * rho0_corr * BZ0 * delta_g(mp,var_UZ, ms,mt) &
-                                + v * rho0_corr * BP0 * delta_g(mp,var_Up, ms,mt)
+                                + v * rho0_corr * BP0 * delta_g(mp,var_Up, ms,mt) &
+                                - v * (bdf2_drho*BR0 + rho0_corr*bdf2_dBR) * delta_g(mp,var_UR,ms,mt) &
+                                - v * (bdf2_drho*BZ0 + rho0_corr*bdf2_dBZ) * delta_g(mp,var_UZ,ms,mt) &
+                                - v * (bdf2_drho*Bp0 + rho0_corr*bdf2_dBp) * delta_g(mp,var_Up,ms,mt)
 
             Qvec_p(var_Up)    = + BR0 * Qconv_UR              &
                                 + BZ0 * Qconv_UZ              &
@@ -1521,7 +1561,9 @@ do i=1,n_vertex_max
             !#  equation 8 (Pressure equation)                                                                 #
             !###################################################################################################
             Pvec_prev(var_T) =   v * rho0_corr * delta_g(mp,var_T,  ms,mt) &
-                               + v * T0_corr   * delta_g(mp,var_rho,ms,mt)
+                               + v * T0_corr   * delta_g(mp,var_rho,ms,mt) &
+                               - v * bdf2_drho * delta_g(mp,var_T,  ms,mt) &
+                               - v * bdf2_dT   * delta_g(mp,var_rho,ms,mt)
 
             Qvec_p(var_T) = + v * ( - rho0 * UgradT  -  T0 * UgradRho  -  gamma * p0 * divU ) &
                             + v * heat_source(ms,mt)                                          &
