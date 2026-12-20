@@ -185,11 +185,19 @@ ifeq (.true., $(shell ./util/config.sh -p use_ext_field))
 endif
 ifeq (model180, $(MODEL))
   DEFINES := $(DEFINES) -DSEMIANALYTICAL -DSTELLARATOR_MODEL
-  FFLAGS  := $(FFLAGS) -heap-arrays
+  ifeq ($(COMPILER_FAMILY), intel)
+    FFLAGS  := $(FFLAGS) -heap-arrays
+  else
+    FFLAGS  := $(FFLAGS) -fno-stack-arrays
+  endif
 endif
 ifeq (model183, $(MODEL))
   DEFINES := $(DEFINES) -DSEMIANALYTICAL -DSTELLARATOR_MODEL
-  FFLAGS  := $(FFLAGS) -heap-arrays
+  ifeq ($(COMPILER_FAMILY), intel)
+    FFLAGS  := $(FFLAGS) -heap-arrays
+  else
+    FFLAGS  := $(FFLAGS) -fno-stack-arrays
+  endif
 endif
 ifeq (.true., $(shell ./util/config.sh -p with_vpar))
   DEFINES  := $(DEFINES) -DWITH_Vpar
