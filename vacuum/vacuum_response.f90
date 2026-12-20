@@ -2936,6 +2936,8 @@ module vacuum_response
       if ( .not. allocated(response_d_b) ) allocate( response_d_b(n_wall_curr) )
       if ( .not. allocated(response_d_c) ) allocate( response_d_c(n_wall_curr) )
       if ( .not. allocated(response_m_h) ) allocate( response_m_h(n_dof_starwall, n_dof_starwall) )
+      if ( .not. allocated(response_m_e) ) allocate( response_m_e(n_dof_starwall, n_dof_starwall) )
+      if ( .not. allocated(response_m_j) ) allocate( response_m_j(n_dof_starwall, n_dof_starwall) )
 
       if( .not. allocated (response_m_a%loc_mat) ) &
             call  alloc_distr(my_id, response_m_a, (/n_wall_curr, n_dof_starwall/), .false.)
