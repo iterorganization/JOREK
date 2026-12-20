@@ -120,10 +120,14 @@ contains
           direction(1) = 1
           if     ( (side1 .eq. 2) .or. (side2 .eq. 2) ) then
             direction(2) = 2
-            if (n_order .ge. 5) direction(3) = 5
+            if (n_order .ge. 5) then
+              direction(3) = 5
+            end if
           elseif ( (side1 .eq. 3) .or. (side2 .eq. 3) ) then
             direction(2) = 3
-            if (n_order .ge. 5) direction(3) = 6
+            if (n_order .ge. 5) then
+              direction(3) = 6
+            end if
           endif
           ! --- This should never happen, but just in case...
           if (     ((side1 .eq. 2) .and. (side2 .eq. 3)) &
@@ -149,17 +153,23 @@ contains
               .or. (  ((bnd1 .eq. 1) .or. (bnd1 .eq. 4)) .and. ((bnd2 .eq. 4) .or. (bnd2 .eq. 1))  ) ) then
             
             direction(2) = 2
-            if (n_order .ge. 5) direction(3) = 5
+            if (n_order .ge. 5) then
+              direction(3) = 5
+            end if
             
           elseif (  ((bnd1 .eq. 5) .or. (bnd1 .eq. 9)) .and. ((bnd2 .eq. 5) .or. (bnd2 .eq. 9)) ) then
             
             direction(2) = 3
-            if (n_order .ge. 5) direction(3) = 6
+            if (n_order .ge. 5) then
+              direction(3) = 6
+            end if
             
           elseif (  ((bnd1 .eq. 2) .or. (bnd1 .eq. 3)) .and. ((bnd2 .eq. 2) .or. (bnd2 .eq. 3)) ) then
             
             direction(2) = 3
-            if (n_order .ge. 5) direction(3) = 6
+            if (n_order .ge. 5) then
+              direction(3) = 6
+            end if
             
           else
             write(*,'(A,4i8)') 'WARNING: boundary_matrix_open, boundary element not included ',&

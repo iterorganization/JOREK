@@ -34,7 +34,7 @@ integer :: i_elm, i_vertex, k, l, node_index
 integer :: node_indices( (n_order+1)/2, (n_order+1)/2 )
 real*8  :: size_u, size_v
 
-if (n_order .lt. 5) return
+if (n_order .ge. 5) then
 
 ! --- calculate node_indices
 call calculate_node_indices(node_indices)
@@ -68,6 +68,7 @@ do i_elm = 1,element_list%n_elements
 enddo
 
 return
+end if
 
 end subroutine set_high_order_sizes
 
@@ -102,7 +103,7 @@ integer :: i_elm, i_vertex, i_node, k, l, node_index
 integer :: node_indices( (n_order+1)/2, (n_order+1)/2 )
 
 if (.not. fix_axis_nodes) return
-if (n_order .lt. 5) return
+if (n_order .ge. 5) then
 
 ! --- calculate node_indices
 call calculate_node_indices(node_indices)
@@ -129,6 +130,7 @@ enddo
 
 
 return
+end if
 
 end subroutine set_high_order_sizes_on_axis
 
@@ -406,6 +408,9 @@ real*8               :: point1(2), point2(2)
 real*8               :: distance1, distance2
 real*8               :: direction
 
+! The body uses the n_order >= 5 degrees of freedom; flang rejects their
+! constant indices outside this block for n_order = 3.
+if (n_order .ge. 5) then
 allocate( n_parents      (  node_list%n_nodes) )
 allocate( node_parents   (8,node_list%n_nodes) )
 allocate( parent_elm_node(8,node_list%n_nodes) )
@@ -568,6 +573,7 @@ deallocate(node_parents   )
 deallocate(parent_elm_node)
 
 return
+end if
 
 end subroutine approximate_2nd_derivatives
 
@@ -644,6 +650,9 @@ real*8                        :: distance1, distance2
 real*8                        :: direction
 real*8                        :: scale_uv, scale_ij, scale_wk
 
+! The body uses the n_order >= 5 degrees of freedom; flang rejects their
+! constant indices outside this block for n_order = 3.
+if (n_order .ge. 5) then
 allocate( n_parents      (  node_list%n_nodes) )
 allocate( node_parents   (4,node_list%n_nodes) )
 allocate( parent_elm_node(4,node_list%n_nodes) )
@@ -1036,6 +1045,7 @@ enddo
 
 
 return
+end if
 
 end subroutine transform_to_bi_quintic
 
