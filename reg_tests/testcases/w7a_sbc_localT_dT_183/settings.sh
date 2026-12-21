@@ -30,6 +30,11 @@ function initial_run () {
   # 2) inject controlled, known edge T (value-DOF, DC harmonic only) -- dev-time step,
   #    NOT required for routine CI restart_run(); only needed when regenerating/updating this test
   python3 set_T_at_edge.py jorek000001.h5 jorek_restart.h5 1.0e-3 || exit 1
+
+  # 3) 50 steps with the sheath BC, so that the tested step is not the switch-on step (reference generation only)
+  ${codedir}/util/setinput.sh input restart=.t. nstep=50 tstep=1.0 nout=50 \
+    time_evol_scheme='"implicit Euler"' || exit 1
+  $MPIRUN $mpitasks ./jorek_model${jorekmodel}_1 < input | tee logfile_relax || exit 1
 }
 
 function restart_run () {
