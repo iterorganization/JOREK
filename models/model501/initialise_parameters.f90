@@ -6,6 +6,7 @@ use phys_module
 use vacuum
 use pellet_module
 use live_data
+use mod_nml_history, only: nml_history_open, nml_history_unit, nml_history_capture
 
 implicit none
 
@@ -184,6 +185,11 @@ if (my_id .eq. 0) then
   else
     read(5,in1)
   endif
+
+  ! --- Record the namelist for the HDF5 restart files and namelist.h5 (see mod_nml_history)
+  call nml_history_open()
+  write(nml_history_unit, nml=in1)
+  call nml_history_capture()
 
   if ( ( n_tor .eq. 1 ) .and. freeboundary .and. (.not. freeboundary_equil) ) then
     write(*,*) 'WARNING: The parameter freeboundary is automatically changed to .false. since n_tor==1 and freeboundary_equil is .false.'
