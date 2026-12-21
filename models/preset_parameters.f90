@@ -45,6 +45,8 @@ subroutine preset_parameters
   
   TiTe_ratio    = 0.5d0
 
+  hybrid_par    = .false.
+
   visco = 1.d-5
   T_max_visco   = 1.d99
   visco_par = 1.d-5
