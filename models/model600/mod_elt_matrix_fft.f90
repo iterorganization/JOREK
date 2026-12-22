@@ -18,6 +18,7 @@ use data_structure
 use gauss
 use basis_at_gaussian
 use phys_module
+use mod_bdf2_history, only: use_bdf2_history
 use coupling_variables
 use mod_coupling_settings
 use pellet_module
@@ -247,6 +248,8 @@ real*8, dimension(n_plane,n_aux_var,n_gauss,n_gauss) :: eq_aux_g, eq_aux_s, eq_a
 
 real*8, dimension(n_tor,n_plane) :: HHZ, HHZ_p, HHZ_pp
 real*8 :: delta_rho_g, delta_rho_s, delta_rho_t
+logical    :: bdf2_step
+real*8     :: bdf2_drho_u, bdf2_drho_T, bdf2_drho_vpar, bdf2_field
 
 !  --- For shock capturing stabilization
 real*8     :: midp_edge1(1:2), midp_edge2(1:2), midp_edge3(1:2), midp_edge4(1:2)
@@ -283,6 +286,8 @@ theta = time_evol_theta
 !zeta  = time_evol_zeta
 ! change zeta for variable dt
 zeta  = time_evol_zeta * 2.0d0 * tstep / (tstep + tstep_prev)
+! Term diagnostics use the accepted snapshot before the driver increments index_now.
+bdf2_step = use_bdf2_history(merge(index_start, index_now-1, present(get_terms)))
 
 ! --- Do we need to use the FFT or non-FFT version?
 if ( (i_tor_min == 1) .and. (i_tor_max == n_tor) ) then
@@ -1054,6 +1059,22 @@ do i=1,n_vertex_max
           delta_ps_x = (   y_t(ms,mt) * delta_s(mp,var_psi,ms,mt) - y_s(ms,mt) * delta_t(mp,var_psi,ms,mt) ) / xjac
           delta_ps_y = ( - x_t(ms,mt) * delta_s(mp,var_psi,ms,mt) + x_s(ms,mt) * delta_t(mp,var_psi,ms,mt) ) / xjac
 
+          ! The previous increments already include h/k. Only accepted history enters the RHS.
+          bdf2_drho_u = 0.d0
+          bdf2_drho_T = 0.d0
+          bdf2_drho_vpar = 0.d0
+          bdf2_field = 0.d0
+          if (bdf2_step) then
+            ! The u history uses raw density while its matrix uses regularised density.
+            if (r0 == r0_corr) bdf2_drho_u = delta_rho_g
+            if (.not. with_impurities) bdf2_drho_T = (1.d0 + dr0_corr_dn) * delta_rho_g
+            if (with_vpar) then
+              bdf2_drho_vpar = delta_rho_g * delta_g(mp,var_vpar,ms,mt)
+              bdf2_field = (dr0_corr_dn*delta_rho_g*vpar0 + r0_corr*delta_g(mp,var_vpar,ms,mt)) &
+                         * (ps0_x*delta_ps_x + ps0_y*delta_ps_y) + r0_corr*vpar0*(delta_ps_x**2 + delta_ps_y**2)
+            end if
+          end if
+
 
           ! --- Impurity-related variables
           alpha_i         = 0.d0
@@ -1596,6 +1617,7 @@ do i=1,n_vertex_max
                          + visco_T   * bigR * W_dia * (v_xx + v_x/bigR + v_yy)                              * xjac * tstep * factor(var_u,8) &
 
                         - zeta * BigR * r0_hat * (v_x * delta_u_x + v_y * delta_u_y) * xjac * factor(var_u,9)      &
+                         + BigR**3 * dr0_corr_dn * bdf2_drho_u * (v_x*delta_u_x + v_y*delta_u_y) * xjac * factor(var_u,9) &
 
                          + (1.d0 - delta_n_convection) * (   &
                                + BigR**3*((r0+alpha_e*rimp0) * rn0 * Sion_T)*(v_x * u0_x + v_y * u0_y)  * xjac * tstep * factor(var_u,10) & ! Density source from ionization
@@ -1610,6 +1632,7 @@ do i=1,n_vertex_max
                          ! (see wiki: https://www.jorek.eu/wiki/doku.php?id=model500_501_555#equations):		      
                          + fact_conservative_u * (                                                                           &
                              - zeta * BigR * BigR**2 * delta_rho_g           * (v_x * u0_x + v_y * u0_y)      * xjac         &
+                             + BigR**3 * bdf2_drho_u * (v_x*delta_u_x + v_y*delta_u_y) * xjac &
                              - BigR**2 * (r0_x_hat * u0_y - r0_y_hat * u0_x) * (v_x * u0_x + v_y * u0_y)      * xjac * tstep &
                              + BigR * F0 * (r0 * vpar0_p + vpar0 * r0_p) * (v_x * u0_x + v_y * u0_y)          * xjac * tstep &
                              + BigR**2 * r0 * (vpar0_x * ps0_y - vpar0_y * ps0_x) * (v_x * u0_x + v_y * u0_y) * xjac * tstep &
@@ -1714,11 +1737,13 @@ do i=1,n_vertex_max
                                  
                                  + zeta * v * delta_g(mp,var_vpar,ms,mt) * r0_corr * F0**2 / BigR                       * xjac         * factor(var_vpar,5)  &
                                  + zeta * v * r0_corr * vpar0 * (ps0_x * delta_ps_x + ps0_y * delta_ps_y) / BigR        * xjac         * factor(var_vpar,5)  &
+                                 - v * (dr0_corr_dn*F0**2*bdf2_drho_vpar + bdf2_field) / BigR * xjac * factor(var_vpar,5) &
 
                                  ! New terms coming from -(\partial_t \rho + \nabla \cdot (\rho \mathbf{v})) \mathbf{v} in RHS of momentum equation
                                  ! (see wiki: https://www.jorek.eu/wiki/doku.php?id=model500_501_555#equations):
                                  + fact_conservative_u * (                                                 &
                                      + zeta * v * delta_rho_g               * vpar0 * F0**2 / BigR * xjac  &
+                                     - v * bdf2_drho_vpar * F0**2 / BigR * xjac &
                                      + v * (r0_x_hat * u0_y - r0_y_hat * u0_x)       * vpar0 * BB2 * xjac * tstep  &
                                      - v * F0 / BigR * (r0 * vpar0_p + r0_p * vpar0) * vpar0 * BB2 * xjac * tstep  &
                                      - v * r0 * (vpar0_x * ps0_y - vpar0_y * ps0_x)  * vpar0 * BB2 * xjac * tstep  &
@@ -1848,6 +1873,7 @@ do i=1,n_vertex_max
 
                          + zeta * v * (r0_corr + rimp0_corr*alpha_i) * delta_g(mp,var_Ti,ms,mt) * BigR * xjac         * factor(var_Ti,9)   &
                          + zeta * v * Ti0      * delta_rho_g * BigR                                    * xjac         * factor(var_Ti,9)   &
+                         - v * bdf2_drho_T * delta_g(mp,var_Ti,ms,mt) * BigR * xjac * factor(var_Ti,9) &
                          ! Energy exchange term
                          + v * BigR * dTi_e                                                            * xjac * tstep * factor(var_Ti,11)   &
                          ! heating  source for small temperatures
@@ -1928,6 +1954,7 @@ do i=1,n_vertex_max
   
                          + zeta * v * (r0_corr+rimp0_corr*alpha_e_bis) * delta_g(mp,var_Te,ms,mt)* BigR  * xjac         * factor(var_Te,10)  &
                          + zeta * v * Te0      * delta_rho_g* BigR                                       * xjac         * factor(var_Te,10)  &
+                         - v * bdf2_drho_T * delta_g(mp,var_Te,ms,mt) * BigR * xjac * factor(var_Te,10) &
                          ! Energy exchange term
                          + v * BigR * dTe_i                                                      * xjac * tstep * factor(var_Te,11)  &
                          ! implicit heating source
@@ -2067,6 +2094,7 @@ do i=1,n_vertex_max
                             
                              + zeta * v * (r0_corr + rimp0_corr * alpha_imp_bis) * delta_g(mp,var_T,ms,mt)   * BigR * xjac * factor(var_T,10) &
                              + zeta * v * T0      * delta_rho_g * BigR            * xjac * factor(var_T,10)                     &
+                             - v * bdf2_drho_T * delta_g(mp,var_T,ms,mt) * BigR * xjac * factor(var_T,10) &
                              +implicit_heat_source*(gamma-1.d0)*v &
                              * (0.5d0*T_min_neg*(1 + exp( (min(T0,T_min_neg)-T_min_neg)/(0.5d0*T_min_neg) )) -min(T0,T_min_neg)) &
                              *                                                                                 xjac*tstep*BigR  *factor(var_T,20)& 

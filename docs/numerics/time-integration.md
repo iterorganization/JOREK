@@ -148,6 +148,22 @@ $$
 
 By plugging in the corresponding values for $\theta$ and $\xi$ from Table 1, the Crank-Nicolson, BDF2 and implicit Euler schemes can be recovered from equation (16).
 
+### State-dependent time derivatives in Gears
+
+Models 600 and 710 use the last accepted increment to account for the variation
+of the time coefficients in a single linear solve. Set $r=h/k$ for the current
+and previous steps and $d=r(y_n-y_{n-1})$. For smooth solutions and bounded step
+ratios, the missing term on the left of (15) is $M'(y_n)[d]d+O(h^3)$.
+Subtract $M'(y_n)[d]d$ on the RHS. It contains only known values, so the matrix
+is unchanged. For example, $\rho\dot T+T\dot\rho$ contributes $-2d\rho\,dT$.
+
+Model 600 uses scaled increments in the affected RHS terms. Its impurity-enabled
+temperature equations and the $u$ row where raw and regularised densities
+disagree retain their previous form. Model 710 uses raw increments in
+`Pvec_prev`, with multiplier $1+r$ since $\zeta r(1+r)=r^2$. Both models
+include changes of the magnetic field in the projected velocity equations.
+Euler startup, other schemes and Newton iterations are unchanged.
+
 ### References
   * **[Beam80]** Beam, R.M. and Warming, R.F. Alternating direction implicit methods for parabolic equations with a mixed derivative. SIAM Journal on Scientific and Statistical Computing, 1(1), 131 (1980). ISSN 01965204. [[http://dx.doi.org/10.1137/0901007|doi:10.1137/0901007]]
   * **[Hirsch91]**: Hirsch, C. Numerical computation of internal and external flows. Volume 1: Fundamentals of Numerical Discretization. J. Wiley, Chichester (1991). ISBN 9780471923855.
