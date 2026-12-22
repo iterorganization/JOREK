@@ -12,9 +12,9 @@ $(shell mkdir -p $(MODDIR) $(OBJDIR) $(DEPDIR) >/dev/null)
 INCLUDES += -I$(MODDIR)
 
 # Detect the compiler vendors (sort to remove duplicates)
-F_COMPILER_FAMILY :=$(sort $(shell $(FC) --version | grep -oim 1 'intel\|gcc\|gnu' | tr A-Z a-z | sed 's/gcc/gnu/'))
-C_COMPILER_FAMILY :=$(sort $(shell $(CC) --version | grep -oim 1 'intel\|gcc\|gnu' | tr A-Z a-z | sed 's/gcc/gnu/'))
-CXX_COMPILER_FAMILY :=$(sort $(shell $(CXX) --version | grep -oim 1 'intel\|gcc\|gnu\|g[+][+]' | tr A-Z a-z | sed -e 's/gcc/gnu/' -e 's/g[+][+]/gnu/'))
+F_COMPILER_FAMILY :=$(sort $(shell $(FC) --version | grep -oim 1 'intel\|gcc\|gnu\|flang' | tr A-Z a-z | sed -e 's/gcc/gnu/' -e 's/flang/llvm/'))
+C_COMPILER_FAMILY :=$(sort $(shell $(CC) --version | grep -oim 1 'intel\|gcc\|gnu\|clang' | tr A-Z a-z | sed -e 's/gcc/gnu/' -e 's/clang/llvm/'))
+CXX_COMPILER_FAMILY :=$(sort $(shell $(CXX) --version | grep -oim 1 'intel\|gcc\|gnu\|g[+][+]\|clang' | tr A-Z a-z | sed -e 's/gcc/gnu/' -e 's/g[+][+]/gnu/' -e 's/clang/llvm/'))
 ifneq ($(F_COMPILER_FAMILY),$(C_COMPILER_FAMILY))
   $(error "Fortran compiler ($(F_COMPILER_FAMILY)) must be same as C compiler ($(C_COMPILER_FAMILY))")
 endif
@@ -63,6 +63,19 @@ ifeq ($(COMPILER_FAMILY), gnu)
   endif
 
   FFLAGS +=-J$(MODDIR)
+endif
+
+# Default flags for LLVM flang
+ifeq ($(COMPILER_FAMILY), llvm)
+  FLAGS += -fopenmp
+  FFLAGS += -cpp
+  F77FLAGS += -fdefault-real-8 -fdefault-double-8
+  ifeq ($(DEBUG), 1)
+    FLAGS  += -g -O0
+    F90FLAGS += -fimplicit-none
+  endif
+
+  FFLAGS += -module-dir $(MODDIR)
 endif
 
 # Default flags for intel
@@ -185,11 +198,23 @@ ifeq (.true., $(shell ./util/config.sh -p use_ext_field))
 endif
 ifeq (model180, $(MODEL))
   DEFINES := $(DEFINES) -DSEMIANALYTICAL -DSTELLARATOR_MODEL
-  FFLAGS  := $(FFLAGS) -heap-arrays
+  ifeq ($(COMPILER_FAMILY), intel)
+    FFLAGS  := $(FFLAGS) -heap-arrays
+  else ifeq ($(COMPILER_FAMILY), llvm)
+    FFLAGS  := $(FFLAGS) -mllvm -fdynamic-heap-array
+  else
+    FFLAGS  := $(FFLAGS) -fno-stack-arrays
+  endif
 endif
 ifeq (model183, $(MODEL))
   DEFINES := $(DEFINES) -DSEMIANALYTICAL -DSTELLARATOR_MODEL
-  FFLAGS  := $(FFLAGS) -heap-arrays
+  ifeq ($(COMPILER_FAMILY), intel)
+    FFLAGS  := $(FFLAGS) -heap-arrays
+  else ifeq ($(COMPILER_FAMILY), llvm)
+    FFLAGS  := $(FFLAGS) -mllvm -fdynamic-heap-array
+  else
+    FFLAGS  := $(FFLAGS) -fno-stack-arrays
+  endif
 endif
 ifeq (.true., $(shell ./util/config.sh -p with_vpar))
   DEFINES  := $(DEFINES) -DWITH_Vpar
