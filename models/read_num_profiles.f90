@@ -91,30 +91,41 @@ subroutine read_num_profiles(my_id)
 
 #ifdef fullmhd
   if (my_id == 0) then
+    ! --- Numerical integration of FFprime
     if ( .not. num_Fprofile ) then
-      ! --- Numerical integration of FFprime
-      call integrate_F_profile()
-      ! --- Copy profile from internal profile instead of reading it from file
-      num_Fprofile_len = n_Fprofile_internal
-      if ( allocated(num_Fprofile_x ) ) deallocate( num_Fprofile_x  )
-      if ( allocated(num_Fprofile_y0) ) deallocate( num_Fprofile_y0 )
-      if ( allocated(num_Fprofile_y1) ) deallocate( num_Fprofile_y1 )
-      if ( allocated(num_Fprofile_y2) ) deallocate( num_Fprofile_y2 )
-      if ( allocated(num_Fprofile_y3) ) deallocate( num_Fprofile_y3 )
-      call tr_allocate(num_Fprofile_x ,1,n_Fprofile_internal,"num_Fprofile_x",CAT_GRID)
-      call tr_allocate(num_Fprofile_y0,1,n_Fprofile_internal,"num_Fprofile_y0",CAT_GRID)
-      call tr_allocate(num_Fprofile_y1,1,n_Fprofile_internal,"num_Fprofile_y1",CAT_GRID)
-      call tr_allocate(num_Fprofile_y2,1,n_Fprofile_internal,"num_Fprofile_y2",CAT_GRID)
-      call tr_allocate(num_Fprofile_y3,1,n_Fprofile_internal,"num_Fprofile_y3",CAT_GRID)
-      do i=1,n_Fprofile_internal
-        num_Fprofile_x (i) = Fprofile_psi_max * real(i-1)/real(n_Fprofile_internal-1)
-        num_Fprofile_y0(i) = Fprofile_internal(i)
-      enddo
-      call derivProf(num_Fprofile_x, num_Fprofile_y0, num_Fprofile_len, num_Fprofile_y1)
-      call derivProf(num_Fprofile_x, num_Fprofile_y1, num_Fprofile_len, num_Fprofile_y2)
-      call derivProf(num_Fprofile_x, num_Fprofile_y2, num_Fprofile_len, num_Fprofile_y3)
-      ! --- Check that new profile is accurate by deriving again and comparing against input FFprime
-      call check_F_profile_accuracy() ! this will abort if error is too large
+
+      ! --- New integrator - stores G = 2 * int(FF' dpsi_n) rather than sqrt(G)
+      if (Fprofile_new_integrator) then
+        call build_intg_ffprime()          !> Either integrates straight from file. Or if analytical profile, fills ffp array with sample then integrates
+        call check_intg_ffprime_accuracy() !> Checks error of trapezium rule integration up to O(dx^4), aborts if too large
+
+      ! --- Legacy integrator - stores sqrt(G)
+      else
+        call integrate_F_profile()
+        ! --- Copy profile from internal profile instead of reading it from file
+        num_Fprofile_len = n_Fprofile_internal
+        if ( allocated(num_Fprofile_x ) ) deallocate( num_Fprofile_x  )
+        if ( allocated(num_Fprofile_y0) ) deallocate( num_Fprofile_y0 )
+        if ( allocated(num_Fprofile_y1) ) deallocate( num_Fprofile_y1 )
+        if ( allocated(num_Fprofile_y2) ) deallocate( num_Fprofile_y2 )
+        if ( allocated(num_Fprofile_y3) ) deallocate( num_Fprofile_y3 )
+        call tr_allocate(num_Fprofile_x ,1,n_Fprofile_internal,"num_Fprofile_x",CAT_GRID)
+        call tr_allocate(num_Fprofile_y0,1,n_Fprofile_internal,"num_Fprofile_y0",CAT_GRID)
+        call tr_allocate(num_Fprofile_y1,1,n_Fprofile_internal,"num_Fprofile_y1",CAT_GRID)
+        call tr_allocate(num_Fprofile_y2,1,n_Fprofile_internal,"num_Fprofile_y2",CAT_GRID)
+        call tr_allocate(num_Fprofile_y3,1,n_Fprofile_internal,"num_Fprofile_y3",CAT_GRID)
+        do i=1,n_Fprofile_internal
+          num_Fprofile_x (i) = Fprofile_psi_max * real(i-1)/real(n_Fprofile_internal-1)
+          num_Fprofile_y0(i) = Fprofile_internal(i)
+        enddo
+        call derivProf(num_Fprofile_x, num_Fprofile_y0, num_Fprofile_len, num_Fprofile_y1)
+        call derivProf(num_Fprofile_x, num_Fprofile_y1, num_Fprofile_len, num_Fprofile_y2)
+        call derivProf(num_Fprofile_x, num_Fprofile_y2, num_Fprofile_len, num_Fprofile_y3)
+        ! --- Check that new profile is accurate by deriving again and comparing against input FFprime
+        call check_F_profile_accuracy() ! this will abort if error is too large
+      end if
+
+    ! --- Read F profile from file
     else
       call readProf(num_Fprofile_x, num_Fprofile_y0, num_Fprofile_len, Fprofile_file)
       call check_num_prof(num_Fprofile, num_Fprofile_x, num_Fprofile_y0, num_Fprofile_len, 'Fprofile',    &

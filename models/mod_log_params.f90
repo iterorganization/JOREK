@@ -403,6 +403,7 @@ write(*,'(1x,a)',advance='no') ' USE_DOMM            : '
   else
     write(*,CHAR_FMT) 'ffprime_file          ', trim(ffprime_file)
   end if
+  write(*,LOGI_FMT) 'Fprofile_new_integrator', Fprofile_new_integrator
 
   if ( .not. num_rho ) then
     write(*,REAL_FMT) 'rho_0                 ', rho_0

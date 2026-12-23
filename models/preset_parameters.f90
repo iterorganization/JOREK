@@ -619,6 +619,8 @@ subroutine preset_parameters
   Fprofile_psi_max    = 1.5 ! model710 only: max-psi_norm of internal numerical F-profile
   Fprofile_tolerance  = 1.0 ! model710 only: tolerance of average different between final FFprime and requested FFprime
 
+  Fprofile_new_integrator = .false. ! fMHD only: Use legacy ffprime integrator, or newer one. Newer one (in theory) should encounter less NaNs
+
   produce_live_data  = .true.
   
   keep_n0_const      = .false.
