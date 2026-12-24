@@ -1,0 +1,70 @@
+&in1
+
+ restart = .t.
+ regrid  = .f.
+ refinement=.false.
+ tstep   = 1.
+ nstep   = 100
+
+ nout = 10
+
+! rst_hdf5 = 1    ! = 0 ; restart from binary files
+!                 ! = 1 ; restart from HDF5 files
+
+ freeboundary = .f.
+ keep_current_prof = .t.
+ init_current_prof = .t.
+ time_evol_scheme = "implicit Euler"
+ fix_axis_nodes = .t.
+ bc_natural_open = .t.
+ bcs(2)%mach1    = .t.             ! v_par = c_s(T) f(b.n)/|B| on the stellarator wall (type 2)
+ bcs(2)%dirichlet%T = .f.          ! wall T evolves under the sheath heat flux, exercising the v_par(T) coupling
+ bcs(2)%natural%T   = .t.
+ bcs(2)%dirichlet%rho = .f.        ! wall rho evolves under the sheath particle flux
+ bcs(2)%natural%rho   = .t.
+ rho_min_neg     = 1.d-3           ! threshold of corr_neg_dens, well below the wall density (needed with natural rho)
+ T_min           = 1.d-4           ! c_s floor
+ ! vpar_smoothing = .t., vpar_smoothing_coef(1) = sin(5 deg): model-183 defaults
+
+ eta_T_dependent = .f.
+ visco_T_dependent = .f.
+ zkpar_T_dependent = .f.
+
+ F0    = 4.72593206453746
+
+ n_flux   = 20
+ n_tht    = 24
+
+ eta   = 1.d-7
+ visco = 1.d-8
+
+ eta_num = 1.d-14
+ visco_num = 2.5d-15
+
+ D_par  = 0.d0
+ D_perp = 1.d-7
+
+ ZK_par  = 1.d-5
+ ZK_perp = 1.d-7
+
+ domm_file = "dc_W7A_unst_10kPa"
+
+ heatsource     = 1.d-7
+ particlesource = 1.d-7
+
+ T_0 = 1.256636999999971E-002
+
+ rho_0 = 1.
+ rho_1 = 1.
+ rho_coef(1)  =  0.0
+ rho_coef(2)  =  0.0
+ rho_coef(3)  =  0.0
+ rho_coef(4)  =  1.d0
+ rho_coef(5)  =  5.d0
+
+ iter_precon = 22
+! gmres_m = 20
+! gmres_4 = 1.d0
+ gmres_max_iter = 400
+ gmres_tol = 1.d-9
+/

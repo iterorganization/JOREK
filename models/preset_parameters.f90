@@ -794,6 +794,8 @@ subroutine preset_parameters
   D_neutral_p = 1.d-5
   delta_n_convection = 0
   nimp_bg = 0.
+  nimp_bg_file = 'none'
+  nimp_bg_profile_type(:) = 0
 
   n_adas = 1
   adas_dir = ' '
@@ -881,22 +883,23 @@ subroutine preset_parameters
   Sigma = 0.d0
 
 !===================== particle input values
-use_particles      = .false.
-nstep_particles    = 0
-nsubstep_particles = 1
-tstep_particles    = 1d-9
-filter_perp        = 0.d0
-filter_hyper       = 1.d-10
-filter_par         = 0.d0
-filter_perp_n0     = 0.d0
-filter_hyper_n0    = 1.d-10
-filter_par_n0      = 0.d0
-restart_particles  = .false.
-use_marker         = .false.
+use_particles        = .false.
+nstep_particles      = 0
+nsubstep_particles   = 1
+tstep_particles      = 1d-9
+filter_perp          = 0.d0
+filter_hyper         = 1.d-10
+filter_par           = 0.d0
+filter_perp_n0       = 0.d0
+filter_hyper_n0      = 1.d-10
+filter_par_n0        = 0.d0
+restart_particles    = .false.
+use_marker           = .false.
 apply_dirichlet_proj = .false.
-init_particles_only = .false.
-find_RZ_nearby_iter = 16
-find_RZ_nearby_tol  = 1.d-22
+init_particles_only  = .false.
+find_RZ_nearby_iter  = 16
+find_RZ_nearby_tol   = 1.d-22
+mode_divisor         = 1.d0
 
 !--------------- valves -------------------------
 valves(:)%type = 'none'
