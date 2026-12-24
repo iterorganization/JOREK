@@ -351,9 +351,10 @@ module phys_module
   !> @name Timestepping parameters
   real*8  :: tstep             		!< Size of the timesteps (\f$ \Delta t \f$)
   real*8  :: tstep_prev                 !< Previous time-step if using variable dt Gears
-  real*8  :: tstep_n(10)       		!< Alternative to tstep: Up to ten values may be given
+  integer, parameter :: n_steps_max=10
+  real*8  :: tstep_n(n_steps_max) !< Alternative to tstep: Up to n_steps_max values may be given
   integer :: nstep             		!< Number of timesteps to perform
-  integer :: nstep_n(10)       		!< Alternative to nstep: Up to ten values may be given
+  integer :: nstep_n(n_steps_max) !< Alternative to nstep: Up to n_steps_max values may be given
   real*8  :: tstep_rst            !< tstep from restart file
   real*8  :: t_start           		!< Time value at the start of the code run (zero or from restart file)
   real*8  :: t_now             		!< Current time value in the simulation

@@ -668,7 +668,7 @@ write(*,*) "n elements:", element_list%n_elements
   call init_eq_struct()
 #endif
 
-  jstep_loop: do jstep = 1, 10 ! Go through the different values of the tstep_n and nstep_n arrays
+  jstep_loop: do jstep = 1, n_steps_max ! Go through the different values of the tstep_n and nstep_n arrays
   istep_loop: do istep = 1, nstep_n(jstep)
 
     call clck_time_barrier(t_itstart)
