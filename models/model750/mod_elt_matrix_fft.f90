@@ -735,9 +735,9 @@ do ms=1, n_gauss
         Rho0_t = eq_t(1,var_rho,ms,mt)
         Rho0_R = (   y_t(ms,mt) * rho0_s  - y_s(ms,mt) * rho0_t ) / xjac
         Rho0_Z = ( - x_t(ms,mt) * rho0_s  + x_s(ms,mt) * rho0_t ) / xjac
-        call temperature_i(xpoint2, xcase2, y_g(ms,mt), Z_xpoint, eq_g(1,1,ms,mt),psi_axis,psi_bnd, &
+        call temperature_i(xpoint2, xcase2, y_g(ms,mt), Z_xpoint, psi_axisym(ms,mt),psi_axis,psi_bnd, &
                            Ti_initial (ms,mt),dTi_dpsi,dTi_dz,dTi_dpsi2,dTi_dz2,dTi_dpsi_dz,dTi_dpsi3,dTi_dpsi_dz2, dTi_dpsi2_dz)
-        call temperature_e(xpoint2, xcase2, y_g(ms,mt), Z_xpoint, eq_g(1,1,ms,mt),psi_axis,psi_bnd, &
+        call temperature_e(xpoint2, xcase2, y_g(ms,mt), Z_xpoint, psi_axisym(ms,mt),psi_axis,psi_bnd, &
                            Te_initial (ms,mt),dTe_dpsi,dTe_dz,dTe_dpsi2,dTe_dz2,dTe_dpsi_dz,dTe_dpsi3,dTe_dpsi_dz2, dTe_dpsi2_dz)
       else
         T0     = eq_g(1,var_T,ms,mt)
@@ -754,7 +754,7 @@ do ms=1, n_gauss
         Ti0   = T0   / 2.d0 ; Te0   = T0   / 2.d0
         Ti0_R = T0_R / 2.d0 ; Te0_R = T0_R / 2.d0
         Ti0_Z = T0_Z / 2.d0 ; Te0_Z = T0_Z / 2.d0              
-        call temperature(xpoint2, xcase2, y_g(ms,mt), Z_xpoint, eq_g(1,1,ms,mt),psi_axis,psi_bnd, &
+        call temperature(xpoint2, xcase2, y_g(ms,mt), Z_xpoint, psi_axisym(ms,mt),psi_axis,psi_bnd, &
                          T_initial  (ms,mt),dT_dpsi,dT_dz,dT_dpsi2,dT_dz2,dT_dpsi_dz,dT_dpsi3,dT_dpsi_dz2, dT_dpsi2_dz)
       endif      
       call bootstrap_current(R, Z,                                                        &

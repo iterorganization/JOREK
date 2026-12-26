@@ -31,6 +31,7 @@ type (type_node), optional, intent(in):: aux_nodes(n_vertex_max)
 integer    :: i, j, ms, mt, mp, k, l, index_ij, index_kl, index, xcase2
 integer    :: in, im, ij1, ij2, ij3, ij4, ij5, ij6, kl1, kl2, kl3, kl4, kl5, kl6
 real*8     :: wst,  xjac, xjac_x, xjac_y, xjac_s, xjac_t, BigR, r2, phi, eps_cyl
+real*8     :: psi_axisym(n_gauss,n_gauss) ! toroidal mean, on which the axisymmetric profiles depend
 real*8     :: current_source(n_gauss,n_gauss),particle_source(n_gauss,n_gauss),heat_source(n_gauss,n_gauss)
 real*8     :: R_axis, Z_axis, psi_axis, psi_bnd, R_xpoint(2), Z_xpoint(2), dj_dpsi, dj_dz
 real*8     :: D_prof, D_par_local, ZK_prof, psi_norm
@@ -150,9 +151,10 @@ do i=1,n_vertex_max
 
        enddo
 
+       psi_axisym(ms,mt) = sum(eq_g(1:n_plane,1,ms,mt)) / n_plane
        if (keep_current_prof) &
-         call current(xpoint2, xcase2, x_g(ms,mt),y_g(ms,mt), Z_xpoint, eq_g(1,1,ms,mt),psi_axis,psi_bnd,current_source(ms,mt))
-       call sources(xpoint2, xcase2, y_g(ms,mt), Z_xpoint, eq_g(1,1,ms,mt),psi_axis,psi_bnd,particle_source(ms,mt),heat_source(ms,mt))
+         call current(xpoint2, xcase2, x_g(ms,mt),y_g(ms,mt), Z_xpoint, psi_axisym(ms,mt),psi_axis,psi_bnd,current_source(ms,mt))
+       call sources(xpoint2, xcase2, y_g(ms,mt), Z_xpoint, psi_axisym(ms,mt),psi_axis,psi_bnd,particle_source(ms,mt),heat_source(ms,mt))
 
      enddo
    enddo

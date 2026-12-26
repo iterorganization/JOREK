@@ -568,9 +568,9 @@ do ms=1, n_gauss
       ! --- Full Sauter formula for initial profiles
       call density      (xpoint2, xcase2, Z, Z_xpoint, psi_axisym(ms,mt),psi_axis,psi_bnd, &
                          rho_initial(ms,mt),dn_dpsi,dn_dz,dn_dpsi2,dn_dz2,dn_dpsi_dz,dn_dpsi3,dn_dpsi_dz2, dn_dpsi2_dz)
-      call temperature_i(xpoint2, xcase2, y_g(ms,mt), Z_xpoint, eq_g(1,1,ms,mt),psi_axis,psi_bnd, &
+      call temperature_i(xpoint2, xcase2, y_g(ms,mt), Z_xpoint, psi_axisym(ms,mt),psi_axis,psi_bnd, &
                          Ti_initial (ms,mt),dTi_dpsi,dTi_dz,dTi_dpsi2,dTi_dz2,dTi_dpsi_dz,dTi_dpsi3,dTi_dpsi_dz2, dTi_dpsi2_dz)
-      call temperature_e(xpoint2, xcase2, y_g(ms,mt), Z_xpoint, eq_g(1,1,ms,mt),psi_axis,psi_bnd, &
+      call temperature_e(xpoint2, xcase2, y_g(ms,mt), Z_xpoint, psi_axisym(ms,mt),psi_axis,psi_bnd, &
                          Te_initial (ms,mt),dTe_dpsi,dTe_dz,dTe_dpsi2,dTe_dz2,dTe_dpsi_dz,dTe_dpsi3,dTe_dpsi_dz2, dTe_dpsi2_dz)
       Ti0   = Ti_initial(ms,mt)
       Ti0_R = dTi_dpsi * psi_axisym_R(ms,mt)

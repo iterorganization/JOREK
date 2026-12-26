@@ -44,6 +44,7 @@ integer, intent(in)            :: i_tor_min, i_tor_max
 integer    :: i, j, ms, mt, mp, k, l, index_ij, index_kl, index, index_k, index_m, m, ik, xcase2, i_inj, n_spi_tmp
 integer    :: in, im, ij1, ij2, ij3, ij4, ij5, ij6, ij7, kl1, kl2, kl3, kl4, kl5, kl6, kl7
 real*8     :: wst, xjac, xjac_s, xjac_t, xjac_x, xjac_y, BigR, r2, phi, eps_cyl
+real*8     :: psi_axisym(n_gauss,n_gauss) ! toroidal mean, on which the axisymmetric profiles depend
 real*8     :: current_source(n_gauss,n_gauss), particle_source(n_gauss,n_gauss), heat_source(n_gauss,n_gauss)
 real*8     :: R_axis, Z_axis, psi_axis, psi_bnd, R_xpoint(2), Z_xpoint(2), dj_dpsi, dj_dz
 real*8     :: Bgrad_rho_star,     Bgrad_rho,     Bgrad_rhon,    Bgrad_T_star,  Bgrad_T, BB2
@@ -298,15 +299,17 @@ delta_t = delta_t * tstep / tstep_prev
 do ms=1, n_gauss
   do mt=1, n_gauss
 
-    if (keep_current_prof) &
-      call current(xpoint2, xcase2, x_g(ms,mt),y_g(ms,mt), Z_xpoint, eq_g(1,1,ms,mt),psi_axis,psi_bnd,current_source(ms,mt))
+    psi_axisym(ms,mt) = sum(eq_g(1:n_plane,1,ms,mt)) / n_plane
 
-    call sources(xpoint2, xcase2, y_g(ms,mt), Z_xpoint, eq_g(1,1,ms,mt),psi_axis,psi_bnd,particle_source(ms,mt),heat_source(ms,mt))
+    if (keep_current_prof) &
+      call current(xpoint2, xcase2, x_g(ms,mt),y_g(ms,mt), Z_xpoint, psi_axisym(ms,mt),psi_axis,psi_bnd,current_source(ms,mt))
+
+    call sources(xpoint2, xcase2, y_g(ms,mt), Z_xpoint, psi_axisym(ms,mt),psi_axis,psi_bnd,particle_source(ms,mt),heat_source(ms,mt))
     
-    call density(xpoint2, xcase2, y_g(ms,mt), Z_xpoint, eq_g(1,1,ms,mt),psi_axis,psi_bnd,eq_zne(ms,mt), &
+    call density(xpoint2, xcase2, y_g(ms,mt), Z_xpoint, psi_axisym(ms,mt),psi_axis,psi_bnd,eq_zne(ms,mt), &
                  dn_dpsi(ms,mt),dn_dz,dn_dpsi2,dn_dz2,dn_dpsi_dz,dn_dpsi3,dn_dpsi_dz2, dn_dpsi2_dz)
 
-    call temperature(xpoint2, xcase2, y_g(ms,mt), Z_xpoint, eq_g(1,1,ms,mt),psi_axis,psi_bnd,eq_zTe(ms,mt), &
+    call temperature(xpoint2, xcase2, y_g(ms,mt), Z_xpoint, psi_axisym(ms,mt),psi_axis,psi_bnd,eq_zTe(ms,mt), &
                      dT_dpsi(ms,mt),dT_dz,dT_dpsi2,dT_dz2,dT_dpsi_dz,dT_dpsi3,dT_dpsi_dz2, dT_dpsi2_dz)
 
   enddo
