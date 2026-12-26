@@ -57,6 +57,7 @@ type, extends(action) :: jorek_timestep_action
   logical                                       :: restart
   
   integer                                       :: sr_n_tor !< to pass sr%n_tor for direct construction
+  real*8                                        :: time_evol_zeta_scheme = 0.d0 !< configured time_evol_zeta before step-1 override
 
   ! Optionally update the start time of anohter event
   type(event), pointer :: extra_event => null()
@@ -142,6 +143,7 @@ subroutine setup_solvers(this, sim)
 
   ! --- Set time-stepping scheme
   call update_time_evol_params()
+  this%time_evol_zeta_scheme = time_evol_zeta
 
   ! --- Write out all parameters defined in parameters and the namelist input file.
   call log_parameters(sim%my_id)
@@ -320,14 +322,6 @@ subroutine do_jorek_timestep(this, sim, ev)
     return
   end if
   tstep = dt_jorek !< Update the jorek timestep for use in mod_elt_matrix
-  !< Update the jorek previous timestep for use in mod_elt_matrix. 
-  !< If ommited, certain models (e.g. 710+) will divide by zero. Not fully tested.
-  if ( this%istep -1 > 0) then
-    tstep_prev = get_tstep_n(this%istep-1) 
-  else
-    tstep_prev = tstep
-    write(*,*) "INFO: tstep_prev set to tstep at first iteration"
-  endif
   dt = dt_jorek * sim%t_norm
 
   if (.not. this%setup_done) then
@@ -338,6 +332,24 @@ subroutine do_jorek_timestep(this, sim, ev)
   end if
 
   index_now = index_now + 1 ! we started at 0
+
+  !< Update the jorek previous timestep for use in mod_elt_matrix.
+  !< On restart (index_now > 1), tstep_prev is already initialized by import_restart
+  !< and broadcast by broadcast_phys.
+  if ( this%istep - 1 > 0 ) then
+    tstep_prev = get_tstep_n(this%istep - 1)
+  else if ( index_now <= 1 .or. tstep_prev <= 0.d0 ) then
+    tstep_prev = tstep
+    if (sim%my_id .eq. 0) write(*,*) "INFO: tstep_prev set to tstep at first iteration"
+  end if
+
+  ! Start from t=0 (no previous step / deltas == 0): use first-order BDF1 (zeta = 0)
+  ! on step 1 to avoid permanently degrading Gears (BDF2) from O(h^2) to O(h).
+  if (index_now <= 1) then
+    time_evol_zeta = 0.d0
+  else
+    time_evol_zeta = this%time_evol_zeta_scheme
+  end if
 
   ! Set up the next start time to run this
   if (present(ev)) then
@@ -431,6 +443,9 @@ subroutine do_jorek_timestep(this, sim, ev)
       write(*,'(a,i6.6,a)') '>>>>> NO CONVERGENCE AFTER ', this%solver%iter_gmres, ' ITERATIONS. ABORTING <<<<<'
       write(*,*)
     end if
+    index_now = index_now - 1
+    if (index_now >= 1) tstep = tstep_prev
+    time_evol_zeta = this%time_evol_zeta_scheme
     sim%stop_now = .true.
     return
   end if
@@ -565,6 +580,7 @@ subroutine do_jorek_timestep(this, sim, ev)
     fields%time_prev = sim%time
     fields%time_now  = sim%time + dt
   end select
+  time_evol_zeta = this%time_evol_zeta_scheme
 end subroutine do_jorek_timestep
 
 

@@ -127,6 +127,7 @@ program JOREK2
   real*8                   :: A_tem(n_tor), A_den(n_tor), A_jen(n_tor), A_jec(n_tor),A_jec1(n_tor), A_jec2(n_tor)
 #endif
   real*8                   :: t_matrix, t_send, t_solve
+  real*8                   :: time_evol_zeta_scheme
   type(clcktype)           :: t_itstart, t0, t1
   real*8                   :: mindelta, maxdelta
   integer                  :: my_id
@@ -294,13 +295,6 @@ mpi_required = 0
     
     call import_restart(node_list, element_list, 'jorek_restart', rst_format, ierr)
     if ( ierr /= 0 ) stop
-
-    ! for variable time step Gears method
-    if ( index_now <= 1 ) then
-      tstep_prev = tstep
-    else
-      tstep_prev = xtime(index_start) - xtime(index_start-1)
-    end if
 
     ! check consistency for axis treatment with restart file
     if (input_treat_axis .neqv. treat_axis) then
@@ -663,6 +657,7 @@ write(*,*) "n elements:", element_list%n_elements
   call init_node_list(aux_node_list, n_nodes_max, aux_node_list%n_dof, n_aux_var)
 
   index_now = index_start  ! index_now: Index of current timestep
+  time_evol_zeta_scheme = time_evol_zeta
 
 #if defined(SEMIANALYTICAL)
   call init_eq_struct()
@@ -681,8 +676,14 @@ write(*,*) "n elements:", element_list%n_elements
     
     tstep = tstep_n(jstep)
 
-    ! start from t=0 
-    if (index_now <= 1) tstep_prev = tstep
+    ! start from t=0 (no previous step / deltas == 0): use first-order BDF1 (zeta = 0)
+    ! on step 1 to avoid permanently degrading Gears (BDF2) from O(h^2) to O(h).
+    if (index_now <= 1 .or. tstep_prev <= 0.d0) tstep_prev = tstep
+    if (index_now <= 1) then
+      time_evol_zeta = 0.d0
+    else
+      time_evol_zeta = time_evol_zeta_scheme
+    end if
     
     if ( my_id == 0 ) then
       write(*,*) '******************************************************'
@@ -785,6 +786,7 @@ write(*,*) "n elements:", element_list%n_elements
         write(*,*)
       end if
       index_now = index_now - 1 ! Undo the time step
+      if (index_now >= 1) tstep = tstep_prev
       exit jstep_loop
       
     endif
@@ -984,6 +986,7 @@ write(*,*) "n elements:", element_list%n_elements
 
   enddo istep_loop
   enddo jstep_loop
+  time_evol_zeta = time_evol_zeta_scheme
   
   
   !***********************************************************************
