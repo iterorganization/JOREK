@@ -804,7 +804,7 @@ contains
       res = "(" // trim(gencode(expr%operand1,varname)) // expr%oprtr // trim(gencode(expr%operand2,varname)) // ")"
     end if
     
-    if (allocated(expr%factcode)) res = expr%factcode // "*" // res
-    if (allocated(expr%addcode)) res = res // " + " // expr%addcode
+    if (allocated(expr%factcode)) res = "(" // expr%factcode // "*" // res // ")"
+    if (allocated(expr%addcode)) res = "(" // res // " + " // expr%addcode // ")"
   end function gencode
 end module mod_semianalytical
